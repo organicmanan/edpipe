@@ -4,7 +4,7 @@
 [Manim](https://www.manim.community/) the way 3Blue1Brown and Khan Academy teach.**
 
 <p align="center">
-  <img src="docs/demo.gif" width="720" alt="edpipe lesson: the bag of balls becomes the list of pairs, the list becomes the product 3/5 × 2/4 = 6/20 = 3/10, with captions">
+  <img src="docs/demo.gif" width="720" alt="edpipe lesson: the tempting 3/5 for the second pick is crossed out because the bag now holds 4 balls; the product 3/5 × 2/4 = 6/20 = 3/10 is then checked against the 6 green boxes of the 20 pairs, with captions">
 </p>
 
 edpipe is a skill for AI coding agents (Claude Code, Codex, and any agent that reads
@@ -15,6 +15,11 @@ it, and renders it. Windows and macOS.
 - **The question on screen in 5 seconds.** No intro, no teaser, no analogy you didn't need.
 - **The actual problem, drawn.** The bag, the circuit, the field, the GPU; then the picture turns
   into the working, with the question's own numbers before any symbol.
+- **Every number flies out of the picture.** The 3 red balls become the 3; letters replace the
+  numbers where they stand. One colour per quantity, the question always on screen, a still camera.
+- **The hard step is taught like a teacher would:** the tempting wrong move is named and shown
+  failing on the picture, the answer is checked on the picture, and the result gets a moment of
+  silence before the video moves on.
 - **Time goes where the difficulty is.** A lookup takes 30 seconds; a question with six new ideas
   gets minutes of small visual steps. The build holds every section to that budget.
 - **Every number is computed, never typed:** a solution script with exact arithmetic and asserts.
@@ -79,6 +84,9 @@ machine can see, so the agent fixes it before rendering:
 - a Greek letter or sign on screen before it is explained; `=` in front of a rounded decimal
 - a bubble over 12 words, a spoken line over 25, on-screen prose over 15
 - a section that runs outside its time budget, or wipes the screen more than twice
+- the question taken off the screen; a camera that moves without a reason
+- a section that teaches something new without showing the wrong move failing, checking the
+  answer on the picture and holding on the result
 
 Then the agent looks: it pulls the settled frame of every beat and a fresh sub-agent reviews them
 against a rubric, section by section (`references/review.md`).

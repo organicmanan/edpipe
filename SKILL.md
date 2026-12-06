@@ -85,8 +85,17 @@ update also brings the manim-turbo release it was tested with.
   board, dimmed.
 - **Spoken explanation, short labels on screen.** Bubbles 12 words, Text 15 words (both gates).
   Never print the sentence being spoken.
-- **Colour is the thread:** one colour per quantity, in the picture and every equation.
+- **Every number comes out of the picture** (`carry`), and **letters replace numbers in place**:
+  no second, separate symbolic pass.
+- **One colour per quantity,** in the picture and every equation. Never colour for emphasis: one
+  sliding box (`spot`), a dim, or a place on the board.
+- **One picture, fixed zones, still camera. The question stays on screen** (dimmed while working).
+  Equation and picture change in the same beat.
 - **One focus at a time;** dim the rest. **Motion only where change is the idea.**
+- **The hard step gets real time:** a reduced case first, then many one-change beats; **the
+  tempting wrong move named and shown failing on the picture** (`wrong`); **the answer put back
+  on the picture as a check** (`check`); **a silent hold** (`hold`); the result read in words on
+  the board. Recipe: `references/storyboard.md`, "The hard step".
 - **Easy goes fast.** Never explain what the viewer already knows.
 - **Define on first use, in the narration or a label** at the moment the symbol matters.
 - **Exact answers.** `≈` for rounded values, `=` only for exact ones.
@@ -101,8 +110,9 @@ The build lists every defect a machine can catch: something cut off by the frame
 section label; two pieces of text touching; a Greek letter or sign shown before it is explained;
 `=` in front of a long rounded decimal; a bubble over 12 words, a voice line over 25 or a Text over
 15; a bubble covering anything; anything in the caption strip; a section that does not declare
-`NEW`, or runs outside its time budget; more than 2 screen wipes in a section.
-Gates find defects; none of them requires a teaching device. A render error is exit code 1.
+`NEW`, or runs outside its time budget; more than 2 screen wipes in a section; the question
+removed or faded out; a section with `NEW` that never calls `wrong`, `check` and `hold`; a moving
+camera without `CAMERA_REASON`. Apart from those three calls, no gate requires a teaching device. A render error is exit code 1.
 
 ## Files (`<skill>` = this folder)
 - `scripts/build_video.sh lessons/<id>.py [-ql|-qm|-qh|-qk] [--check] [--all] [--sheet] [--pages]`:

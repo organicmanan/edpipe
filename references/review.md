@@ -42,7 +42,7 @@ A section is one question (or one part of a long question): one clip.
 
 Sections are independent: review them in parallel, one sub-agent each.
 
-Pass mark for a section: all nine rubric items PASS, and no defect in group W or R. Group P
+Pass mark for a section: all eleven rubric items PASS, and no defect in group W or R. Group P
 (polish) may remain if the final report lists it.
 
 ## The rubric
@@ -52,12 +52,14 @@ Pass mark for a section: all nine rubric items PASS, and no defect in group W or
 | 1 | Actual problem drawn | The picture is the object in the question with the question's own numbers, and the question itself is the first thing on screen |
 | 2 | Picture transforms, not wipes | From one frame to the next the board keeps what was there and changes one part. The working stays visible up to the answer |
 | 3 | One focus | In each frame one thing is new or lit, and the spoken line for that beat is about that thing |
-| 4 | Colour thread | A thing has the same colour in the picture, in the working and in the answer, in every frame |
+| 4 | One colour per quantity | A quantity has the same colour in the picture, in the working and in the answer, in every frame; nothing is coloured to mean "look here" or "this changed" |
 | 5 | Labels at the moment of use | Each label sits on the thing it names, first appears in the beat whose spoken line uses it, and is 8 words or fewer |
 | 6 | Time matches declared difficulty | The section's length is within 15% of its budget, a section with no new concept is under 30 s, and the time goes to the declared new concepts |
 | 7 | No analogy unless the sheet has one | No story, metaphor or everyday object that is not in the question |
 | 8 | Every step has a reason | For every change between two frames, the transcript says why it is done |
 | 9 | A beginner could now answer this question | From these frames and this transcript alone, the reviewer can reproduce the answer, and says which line would let a beginner do the same with new numbers |
+| 10 | Numbers come from the picture | Each new number visibly flies out of the thing it counts or out of an earlier line; symbols replace their numbers in place. The question stays on screen; the picture keeps its zones; the camera stays still |
+| 11 | The hard step has its shape | The tempting wrong move is said and shown failing on the picture; the answer is put back on the picture as a check; the hard result is held in silence; the result is read in words on the board |
 
 ## The reviewer's brief (give it word for word, with the placeholders filled in)
 
@@ -89,8 +91,8 @@ Pass mark for a section: all nine rubric items PASS, and no defect in group W or
 >    again from an empty board is a FAIL unless the board was full.
 > 3. **One focus.** In each frame one thing is new or lit, and that beat's spoken line is about
 >    that thing. Two new things in one beat, or a line about something not on screen, is a FAIL.
-> 4. **Colour thread.** Each thing keeps one colour through the picture, the working and the
->    answer.
+> 4. **One colour per quantity.** Each quantity keeps one colour through the picture, the
+>    working and the answer. A colour used to mean "look here" or "this just changed" is a FAIL.
 > 5. **Labels at the moment of use.** Each label sits on the thing it names, appears in the beat
 >    whose line first uses it, and is 8 words or fewer. A paragraph on screen is a FAIL.
 > 6. **Time matches declared difficulty.** The actual length is within 15% of the budget. A
@@ -101,10 +103,20 @@ Pass mark for a section: all nine rubric items PASS, and no defect in group W or
 > 7. **No analogy unless the sheet has one.** No story, metaphor or everyday object that is not
 >    in the question.
 > 8. **Every step has a reason.** For every change between two frames, the transcript says why.
->    "Then we get" with no reason is a FAIL. So is a beat with no spoken line.
+>    "Then we get" with no reason is a FAIL. So is a beat with no spoken line, unless it is a
+>    1–3 s hold right after a hard result.
 > 9. **A beginner could now answer this question.** Using only what these frames and lines
 >    taught, write the answer in three lines or fewer. Does it match your own solution and the
 >    answer shown in the video? Name the one beat a beginner would most likely get lost at.
+> 10. **Numbers come from the picture.** Each new number on screen visibly comes out of the thing
+>    it counts or an earlier line (it flies from there). A number that just fades in is a FAIL
+>    (the question text is exempt). Symbols replace their numbers in place, not in a second,
+>    separate derivation. The question is on screen (dimmed is fine) in every frame until the
+>    answer is boxed. Things keep their places; the camera does not move.
+> 11. **The hard step has its shape.** For a section that teaches something new: the tempting
+>    wrong move is said and shown failing on the picture, then crossed out; the answer is put
+>    back on the picture and ticked; there is a short silent hold on the hard result; the result
+>    is read in words while pointing at the board. Each one missing is a FAIL.
 >
 > Then list every defect, one per line: `group | beat | time | what exactly is on screen or
 > spoken | what it should be`. Groups:
@@ -116,7 +128,7 @@ Pass mark for a section: all nine rubric items PASS, and no defect in group W or
 >   disagree with the working beside it.
 > - **P. Polish.** Typos, cramped margins, uneven spacing.
 >
-> Finish with one line: `SECTION: PASS` if all nine items are PASS and there is no W or R
+> Finish with one line: `SECTION: PASS` if all eleven items are PASS and there is no W or R
 > defect, otherwise `SECTION: FAIL (<item numbers and defect count>)`.
 >
 > Report only real defects. Do not describe clean frames, do not praise, and do not ask for

@@ -18,11 +18,12 @@ import json
 import os
 
 PACES = {
-    #                read-time factor, voice speed, gap after a line (s), time-budget factor
-    "ultra-beginner": dict(read=1.3, speed=0.90, gap=0.55, budget=1.8),
-    "beginner":       dict(read=1.1, speed=0.95, gap=0.40, budget=1.35),
-    "medium":         dict(read=1.0, speed=1.00, gap=0.25, budget=1.0),
-    "fast":           dict(read=0.8, speed=1.10, gap=0.15, budget=0.7),
+    #                read-time factor, voice speed, gap after a line (s), time-budget factor,
+    #                silent hold after a hard result (s)
+    "ultra-beginner": dict(read=1.3, speed=0.90, gap=0.55, budget=1.8, hold=2.5),
+    "beginner":       dict(read=1.1, speed=0.95, gap=0.40, budget=1.35, hold=2.0),
+    "medium":         dict(read=1.0, speed=1.00, gap=0.25, budget=1.0, hold=1.5),
+    "fast":           dict(read=0.8, speed=1.10, gap=0.15, budget=0.7, hold=1.0),
 }
 QUALITY = {"480p": "-ql", "720p": "-qm", "1080p": "-qh"}
 DEFAULT = {"quality": "720p", "baseline": "", "pace": "beginner", "narration": True, "captions": True,

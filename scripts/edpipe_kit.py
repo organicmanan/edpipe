@@ -15,7 +15,10 @@ import edpipe_brief
 BUBBLE_FILL = "#2b2d42"
 BUBBLE_EDGE = "#8ecae6"
 GIVEN, ASKED, ANSWER, WARN = BLUE, YELLOW, GREEN, RED
-CHANGED = "#ff9f1c"      # the part of an equation that just changed
+CHANGED = "#ff9f1c"      # kept for old lessons; steps() now boxes a change instead of recolouring it
+SPOT = "#f1faee"         # the one highlight box (spot): off-white, so it never reads as a quantity
+CROSS = GRAY_B           # the cross over a wrong move: neutral, never a quantity colour
+Q_MIN_OPACITY = 0.3      # the question may be dimmed, not hidden
 MIN_FONT = 22            # nothing on screen may end up smaller than this
 NOTE_KINDS = ("answer", "cue", "mistake")
 
@@ -31,6 +34,7 @@ MAX_DRIFT = 1.0         # seconds animations may run past the line they sit unde
 
 
 BUDGET_FACTOR = 1.0     # from the brief's pace: slower paces get more time per concept
+HOLD = 2.0              # from the brief's pace: the silent hold after a hard result
 MAX_SPOKEN_BUBBLE_WORDS = 25   # narration off: the spoken line is shown as a bubble instead
 CAPTION_FONT = 24
 
@@ -322,6 +326,7 @@ class LessonScene(VoiceMixin, Scene):
     LESSON = None
     SECTION = ""
     NEW = None   # the new concepts this section teaches, e.g. ["two-step chance", "P squared"]; [] for none
+    CAMERA_REASON = ""   # a MovingCameraScene lesson must say why the camera moves (the default is: it doesn't)
 
     @property
     def lesson(self):
@@ -352,13 +357,17 @@ class LessonScene(VoiceMixin, Scene):
         # letters and signs (^ ! | and the like) still need a define() the moment they show up.
         self._known = set(string.ascii_letters)
         self._wipes = 0
-        global PACE, BUDGET_FACTOR
+        self._used = set()       # which of wrong() / check() / hold() this section has called
+        self._spot = None        # the one highlight box on screen, moved by spot()
+        self._q_seen = False     # the question has been on screen
+        self._q_done = False     # a full-screen card (remember, method, recap) has replaced the board
+        global PACE, BUDGET_FACTOR, HOLD
         try:
             self.brief = edpipe_brief.load(inspect.getfile(type(self)))
         except (TypeError, OSError):
             self.brief = edpipe_brief.load("lesson.py")
         prof = self.brief["profile"]
-        PACE, BUDGET_FACTOR = prof["read"], prof["budget"]
+        PACE, BUDGET_FACTOR, HOLD = prof["read"], prof["budget"], prof.get("hold", 2.0)
         self._caption = None
         self._part = {"notes": [], "explains": [], "gates": [], "section": self.SECTION}
         self._save_part()
@@ -367,6 +376,11 @@ class LessonScene(VoiceMixin, Scene):
             self.add(self.header)
 
     # -- frame guard --------------------------------------------------------
+    def add(self, *mobjects):
+        if not getattr(self, "_q_seen", True) and any(getattr(p, "edpipe_question", False) for m in mobjects for p in m.get_family()):
+            self._q_seen = True
+        return super().add(*mobjects)
+
     def wait(self, *args, **kwargs):
         self._check_frame()
         super().wait(*args, **kwargs)
@@ -397,6 +411,22 @@ class LessonScene(VoiceMixin, Scene):
         self._check_bubbles()
         self._check_text_overlap()
         self._check_teaching()
+        self._check_question()
+
+    def _check_question(self):
+        """The goal stays on screen: once the question is shown it may be dimmed, never removed,
+        until a full-screen card (remember, method, recap) takes over the board."""
+        qs = [p for m in self.mobjects for p in m.family_members_with_points()
+              if getattr(p, "edpipe_question", False)]
+        if not qs:
+            if self._q_seen and not self._q_done:
+                self._gate(("question-gone",), "the question left the screen. Keep it up (dim it with "
+                           "set_opacity(0.45) if it is in the way) so the viewer always sees what is being asked.")
+            return
+        self._q_seen = True
+        if not self._q_done and max(max(p.get_fill_opacity(), p.get_stroke_opacity()) for p in qs) < Q_MIN_OPACITY:
+            self._gate(("question-hidden",), f"the question is faded below {Q_MIN_OPACITY} opacity. Dim it "
+                       "(0.45), do not hide it.")
 
     def _check_bubbles(self):
         """A bubble's box must not cover anything visible: what the body drew after the bubble popped
@@ -628,7 +658,7 @@ class LessonScene(VoiceMixin, Scene):
         return self.say(f"{term} means {meaning}{stop}", target=target, **say_kwargs)
 
     def voice(self, text, explains=(), target=None, direction=UP, **kw):
-        """`with self.voice("Spoken line.", explains=[r"\mu"], target=thing):` around the animations
+        r"""`with self.voice("Spoken line.", explains=[r"\mu"], target=thing):` around the animations
         it explains. What happens follows the brief:
           narration on  -> spoken (Kokoro) at the brief's pace, with a caption strip if captions are on;
           narration off -> the same words as a bubble beside `target`, held for its reading time.
@@ -670,6 +700,63 @@ class LessonScene(VoiceMixin, Scene):
             m.edpipe_question = True
         return mob
 
+    # -- the visual grammar (references/manim.md §0) ---------------------------------
+    def carry(self, src, dst, color=None, **kw):
+        """A number is born from the picture: a copy of src flies into dst. Returns the animation,
+        so the equation and the picture change in the same play().
+
+        dst takes the quantity's colour: `color`, or src's own fill colour when every filled part of
+        src has the same one (three red balls -> a red 3; a mixed bag -> the count stays white).
+        """
+        if color is None:
+            fills = {p.get_fill_color().to_hex().lower() for p in src.family_members_with_points()
+                     if p.get_fill_opacity() > 0.5}
+            color = fills.pop() if len(fills) == 1 else None
+        if color is not None:
+            dst.set_color(color)
+        return TransformFromCopy(src, dst, **kw)
+
+    def spot(self, mob=None, **kw):
+        """The one highlight: a box that slides from what it marked to `mob`. spot() with no mob
+        removes it. Use it instead of recolouring: colour belongs to the quantities.
+        Returns the animation."""
+        if mob is None:
+            old, self._spot = self._spot, None
+            return FadeOut(old, **kw) if old is not None else Wait(0.01)
+        box = SurroundingRectangle(mob, color=SPOT, buff=0.08, stroke_width=3, corner_radius=0.05)
+        if box.height < 0.45:      # a minus sign or a dot still gets a box you can see
+            box.stretch_to_fit_height(0.45)
+        if box.width < 0.45:
+            box.stretch_to_fit_width(0.45)
+        if self._spot is None:
+            self._spot = box
+            return Create(box, **kw)
+        return Transform(self._spot, box, **kw)
+
+    def wrong(self, mob, mistake=None, **kw):
+        """The tempting wrong move, shown failing: a grey cross over it and it dims. Show the
+        reason it fails ON THE PICTURE in the same voice line. `mistake` (plain words, may hold
+        $maths$) goes on the revision sheet as a trap. Returns the animation."""
+        self._used.add("wrong")
+        if mistake:
+            self.note("mistake", mistake)
+        cross = Cross(mob, stroke_color=CROSS, stroke_width=5, scale_factor=1.05)
+        mob.edpipe_cross = cross
+        return AnimationGroup(mob.animate.set_opacity(0.35), Create(cross), **kw)
+
+    def check(self, mob, direction=RIGHT, **kw):
+        """The answer checked against the picture: a tick beside the place where it was confirmed.
+        Put the answer back on the picture first (carry it there), then tick. Returns the animation."""
+        self._used.add("check")
+        tick = MathTex(r"\checkmark", color=ANSWER, font_size=44).next_to(mob, direction, buff=0.15)
+        mob.edpipe_tick = tick
+        return Write(tick, **kw)
+
+    def hold(self, seconds=None):
+        """Silence after a hard result: the viewer looks at it. Call it outside any voice() block."""
+        self._used.add("hold")
+        self.wait(HOLD if seconds is None else seconds)
+
     def tear_down(self):
         """Section-level gates: time follows difficulty; the board keeps the working."""
         name = type(self).__name__
@@ -693,24 +780,43 @@ class LessonScene(VoiceMixin, Scene):
         self._part["voice"] = [{"start": e["start"], "duration": e["duration"], "text": e["text"],
                                 "spoken": not e.get("silent", False)} for e in self._voice_log]
         self._save_part()
+        if self.NEW:
+            missing = [h for h in ("wrong", "check", "hold") if h not in self._used]
+            if missing:
+                self._gate(("grammar", *missing), f"{name} teaches something new but never calls "
+                           f"{', '.join(m + '()' for m in missing)}. A new idea needs the tempting wrong move "
+                           "shown failing (wrong), the answer checked on the picture (check) and a silent "
+                           "hold after the hard result (hold). See references/storyboard.md.")
+        if isinstance(self, MovingCameraScene) and not self.CAMERA_REASON:
+            self._gate(("camera",), f"{name} is a MovingCameraScene without CAMERA_REASON. Keep the camera "
+                       "still and move the picture, or say why the camera has to move.")
         if self._wipes > MAX_WIPES:
             self._gate(("wipes",), f"{name} clears the screen {self._wipes} times (max {MAX_WIPES}). Keep the working "
                        "on the board; transform the picture into the next step instead of wiping it.")
         super().tear_down()
 
-    def clear_screen(self, keep=()):
+    def clear_screen(self, keep=(), everything=False):
+        """Fade out the board. The question stays (the goal stays on screen) unless everything=True."""
         self._wipes += 1
         keep = list(keep) + ([self.header] if self.header else [])
-        gone = [m for m in self.mobjects if not any(m is k for k in keep)]
+        gone = [m for m in self.mobjects if not any(m is k for k in keep)
+                and (everything or not getattr(m, "edpipe_question", False))]
+        if everything:
+            self._q_done = True
+            self._spot = None
+        elif self._spot is not None and any(self._spot is m for m in gone):
+            self._spot = None
         if gone:
             self.play(*[FadeOut(m) for m in gone], run_time=0.5)
 
     # -- equations ------------------------------------------------------------
-    def steps(self, lines, why, pos=None, font_size=44, keep_all=False):
+    def steps(self, lines, why, pos=None, font_size=44, keep_all=False, colors=None):
         """Algebra chain written downwards, one line per step, so before and after are seen together.
 
-        For each step: the new line grows out of the old one (matching parts glide down, changed
-        parts are orange), a bubble pointing at it says what was done and why, then the old line dims.
+        For each step: the new line grows out of the old one (matching parts glide down, the spot box
+        marks what changed), a bubble pointing at it says what was done and why, then the old line dims.
+        colors: {tex part: colour} for the lesson's quantities, e.g. {"R": BLUE}: a quantity keeps its
+        colour in every line (colour means "which quantity", never "what just happened").
 
         lines: list of lists of tex parts (split so matching pieces glide), e.g.
                [[r"2x", "+", "3", "=", "11"], [r"2x", "=", "11", "-", "3"]]
@@ -723,6 +829,10 @@ class LessonScene(VoiceMixin, Scene):
         made = []
         for parts in lines:
             m = MathTex(*parts, font_size=font_size)
+            for tex, col in (colors or {}).items():
+                for p in m:
+                    if p.tex_string.strip() == tex:
+                        p.set_color(col)
             if m.width > 12.5:
                 if font_size * 12.5 / m.width < MIN_FONT:
                     self._gate(("steps-long", " ".join(parts)[:40]),
@@ -749,22 +859,29 @@ class LessonScene(VoiceMixin, Scene):
             while nxt.get_bottom()[1] < -1.5 and len(stack) > 1:   # keep room for the bubble
                 old = stack.pop(0)
                 dy = old.get_top()[1] - stack[0].get_top()[1]
-                self.play(FadeOut(old), *[m.animate.shift(UP * dy) for m in stack], run_time=0.5)
+                moving = stack + ([self._spot] if self._spot is not None else [])
+                self.play(FadeOut(old), *[m.animate.shift(UP * dy) for m in moving], run_time=0.5)
                 nxt.shift(UP * dy)
             seen = {p.tex_string for p in cur}
-            changed = [p for p in nxt if p.tex_string not in seen]
-            for p in changed:
-                p.set_color(CHANGED)
+            idx = [i for i, p in enumerate(nxt) if p.tex_string not in seen]
             # The line is written first, so the reason always points at something that is there.
             self.play(TransformMatchingTex(cur.copy(), nxt), run_time=1.2)
+            if idx:   # one box: round the changed run, or the whole line if the changes are apart
+                run = idx == list(range(idx[0], idx[-1] + 1))
+                self.play(self.spot(VGroup(*[nxt[i] for i in idx]) if run else nxt), run_time=0.4)
+            elif self._spot is not None:
+                self.play(self.spot(), run_time=0.3)
             self.say(reason, target=nxt, direction=DOWN)
-            self.play(cur.animate.set_opacity(0.4),
-                      *[p.animate.set_color(WHITE) for p in changed], run_time=0.5)
+            self.play(cur.animate.set_opacity(0.4), run_time=0.5)
             stack.append(nxt)
             cur = nxt
         self.wait(1)
-        if not keep_all and len(stack) > 1:
-            self.play(*[FadeOut(m) for m in stack[:-1]], run_time=0.5)
+        gone = stack[:-1] if not keep_all else []
+        if self._spot is not None:
+            gone.append(self._spot)
+            self._spot = None
+        if gone:
+            self.play(*[FadeOut(m) for m in gone], run_time=0.5)
         return cur
 
     def remember(self, line_tex, meaning):
@@ -772,7 +889,7 @@ class LessonScene(VoiceMixin, Scene):
 
         line_tex is maths mode; wrap any words in \\text{...}.
         """
-        self.clear_screen()
+        self.clear_screen(everything=True)
         self._note("remember", {"tex": line_tex, "meaning": meaning})
         tag = Text("REMEMBER", font_size=34, color=ANSWER, weight=BOLD)
         f = MathTex(line_tex, font_size=48)
@@ -798,7 +915,7 @@ class LessonScene(VoiceMixin, Scene):
         if not hooks:
             raise ValueError("recap: no remember() hooks found. Render the earlier sections first.")
         for i in range(0, len(hooks), 2):
-            self.clear_screen()
+            self.clear_screen(everything=True)
             tag = Text(title, font_size=34, color=ANSWER, weight=BOLD)
             rows = VGroup()
             for h in hooks[i:i + 2]:
@@ -818,7 +935,7 @@ class LessonScene(VoiceMixin, Scene):
 
     def method(self, title, steps):
         """Numbered general method, saved to the revision sheet. steps: list of short strings."""
-        self.clear_screen()
+        self.clear_screen(everything=True)
         self._note("method", {"title": title, "steps": list(steps)})
         t = Text(title, font_size=34, color=ASKED)
         items = VGroup(*[wrap_text(f"{i}. {s}", max_width=11.5, font_size=28) for i, s in enumerate(steps, 1)])

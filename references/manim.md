@@ -35,15 +35,37 @@ The style comes from 3Blue1Brown and Khan Academy, and from the multimedia-learn
   numbers, the circuit turns into its small-signal model, the area turns into the formula.
   `clear_screen` at most twice per section (a gate). The board keeps the working: earlier lines
   stay visible, dimmed, so the viewer can glance back.
-- **Numbers first, then the same picture with letters.** Work the case with the question's own
-  numbers; then replay the same steps with symbols. A definition comes after the viewer has seen
+- **Every number comes out of the picture.** A count, a length, a current is born from the thing
+  it counts: `self.play(self.carry(three_red_balls, eq[2][0]))` flies a copy of the balls into the
+  3. A number that fades in from nowhere is a number the viewer has to take on trust.
+- **Numbers first, then the letters replace the numbers in place.** Work the case with the
+  question's own numbers. Then each number turns into its symbol where it stands (or straight
+  underneath it, `TransformFromCopy(eq[i], rule[i])`), so the viewer sees which letter is which
+  number. No second, separate symbolic derivation. A definition comes after the viewer has seen
   why it is needed.
-- **Colour is the thread.** One colour per quantity, in the picture and in every equation
-  (`tex_to_color_map`).
+- **One colour per quantity.** A quantity has one colour in the picture and in every equation, all
+  lesson long (red balls and every count of red balls: red). Colour never means "look here" or
+  "this just changed": that is the spot box (`spot`), a dim, or position. A count of a mixed set
+  stays white. `carry` hands the colour over for you.
+- **One picture, fixed zones.** Decide where things live before the first frame (the bag left, the
+  working right, the question on top) and keep them there. A new step goes into its zone; nothing
+  jumps around.
+- **The question stays on screen.** Dim it (`set_opacity(0.45)`) when the working needs the eye,
+  never remove it (a gate) until a full-screen card (`remember`, `method`, `recap`).
+- **Equation and picture change in the same beat.** When the bag loses a ball, the fraction
+  changes in the same `play`. The viewer should never have to match them up later.
 - **Labels on the thing, at the moment it matters.** Not a glossary box up front.
 - **Motion only where change is the idea:** a distribution settling, current dots moving at a speed
-  proportional to the current, a grid transforming, a load line sliding. Algebra sits still.
-- **One focus at a time.** Dim the rest (`set_opacity(0.3)`), highlight or arrow where to look.
+  proportional to the current, a grid transforming, a load line sliding. Algebra sits still. The
+  camera does not move: move the picture instead (a `MovingCameraScene` needs `CAMERA_REASON`).
+- **One focus at a time.** Dim the rest (`set_opacity(0.3)`), park what is done at the side, box
+  what matters. One highlight box at a time: `spot(mob)` slides it from the last thing to the next.
+- **The hard step gets real time** (`references/storyboard.md`, "The hard step"): a reduced case
+  first, then many one-change beats; the **tempting wrong move, named and shown failing on the
+  picture** (`wrong`); the answer **put back on the picture as a check** (`check`); then **a silent
+  hold** (`hold`) before moving on. A section with `NEW` must call all three (a gate).
+- **End by reading the result in words, on the board** ("so the second pick is counted in the
+  changed bag"), pointing at the line it reads.
 - **Easy goes fast.** Do not explain what the viewer already knows. A routine step is written and passed.
 - **Predict, then reveal**, at most once per section, on the step that matters ("which is bigger?").
 - **Every step has a reason**, spoken; a settled line on screen is always a true statement.
@@ -61,7 +83,8 @@ The style comes from 3Blue1Brown and Khan Academy, and from the multimedia-learn
 
 ### 0d. Lesson toolkit (`scripts/edpipe_kit.py`): mechanics, not a shape to fill
 The kit gives layout checks, bubbles that keep clear of everything, the voice, and section saving.
-`define`, `steps`, `remember`, `method`, `note` and `recap` are optional helpers; nothing requires them.
+`define`, `steps`, `remember`, `method`, `note`, `recap`, `carry` and `spot` are optional helpers.
+A section with `NEW` must call `wrong`, `check` and `hold` (a gate); nothing else is required.
 Most of a lesson is raw Manim plus helpers you write for this video (see the `examples/`).
 A lesson is `lessons/<id>.py` plus `lessons/<id>_solution.py`. See `examples/two_red_balls.py`.
 ```python
@@ -70,12 +93,15 @@ from two_red_balls_solution import ans, f1, f2, tex      # every number comes fr
 
 class S02_Chance(LessonScene):
     SECTION = "What a chance is"                 # small grey label, top-left
+    NEW = []                                     # the concepts it teaches; [] for none
     def construct(self):
         balls = ...                              # the picture first
         self.play(FadeIn(balls))
         self.say("3 of the 5 balls are red.", target=balls, direction=DOWN)
         eq = MathTex(r"P(\text{red})", "=", r"\frac{3}{5}").move_to(DOWN * 2)
-        self.play(Write(eq))
+        self.play(FadeIn(eq[0], eq[1], eq[2][1]),          # the numbers come out of the balls:
+                  self.carry(balls[:3], eq[2][0]),         # 3 red balls -> a red 3
+                  self.carry(balls, eq[2][2]))             # all 5 balls -> a white 5
         self.define(r"$P(\text{red})$", "the probability, or chance, that the ball is red", target=eq[0])
         self.remember(r"P(\text{something}) = \frac{\text{ways it can happen}}{\text{all equally likely ways}}",
                       "Count the ways you want. Divide by all the ways.")
@@ -84,12 +110,17 @@ class S02_Chance(LessonScene):
 |---|---|
 | `say(text, target=None, direction=UP, keep=False, max_width=5.0, hold=None, avoid=None)` | Bubble with a tail pointing at `target`, held for its reading time, then removed (`keep=True` leaves it and returns it). It keeps clear of **everything on screen** by itself; if the asked side is taken it tries the other sides, further away, then a wider bubble, and raises if nothing fits. `avoid=[...]` replaces the automatic list. `hold` sets the seconds yourself. |
 | `define(term, meaning, target=None, **say_options)` | `say("<term> means <meaning>")` and adds the pair to "Symbols and words" on the revision sheet. Use it for every symbol and technical word, once, at first use. |
-| `steps(lines, why, pos=None, font_size=44, keep_all=False)` | A derivation written downwards. `lines` is a list of lists of TeX parts; `why` has one reason per step (`len(lines) - 1`, checked). For each step the new line grows out of the old one with the `=` signs lined up and the changed parts in orange (`CHANGED`), a bubble pointing at it gives the reason, then the old line dims. Long chains scroll up. Returns the last line. |
+| `steps(lines, why, pos=None, font_size=44, keep_all=False, colors=None)` | A derivation written downwards. `lines` is a list of lists of TeX parts; `why` has one reason per step (`len(lines) - 1`, checked). For each step the new line grows out of the old one with the `=` signs lined up, the spot box marks the changed parts, a bubble pointing at it gives the reason, then the old line dims. `colors={"R": BLUE}` keeps each quantity's colour in every line. Long chains scroll up. Returns the last line. |
+| `carry(src, dst, color=None)` | Returns `TransformFromCopy(src, dst)` and gives `dst` the quantity's colour (`color`, or `src`'s fill when all of it is one colour). Play it with the rest of the beat. |
+| `spot(mob)` / `spot()` | The one highlight box: created on the first call, slides to `mob` on the next, removed by `spot()`. Returns the animation. |
+| `wrong(mob, mistake=None)` | The tempting wrong move: grey cross, dimmed to 0.35. `mistake` goes on the revision sheet as a trap. Show why it fails on the picture in the same voice line. The cross is `mob.edpipe_cross`. Returns the animation. |
+| `check(mob, direction=RIGHT)` | A green tick beside `mob`, the place on the picture where the answer was confirmed. Returns the animation. |
+| `hold(seconds=None)` | Silence after a hard result, as long as the brief's pace says (1–2.5 s). Outside any `voice` block. |
 | `remember(line_tex, meaning)` | Boxed memory hook: a formula (maths mode; words inside `\text{...}`) and its plain meaning. Saved for `recap` and the revision sheet. |
 | `recap(title="REMEMBER")` | Shows every `remember` hook of the lesson again, two per screen. Call it in the last section. |
 | `method(title, steps)` | Numbered list on a clear screen, saved to the revision sheet. |
 | `note(kind, text)` | Saved for the notes gate and the optional revision sheet. `kind` is `"answer"` (a final answer), `"cue"` (how to spot the question type) or `"mistake"` (a trap); anything else raises. |
-| `clear_screen(keep=())` | Fades out everything except the section label and `keep`. |
+| `clear_screen(keep=(), everything=False)` | Fades out everything except the section label, the question and `keep` (`everything=True` takes the question too). |
 | `wrap_text(text, max_width=5.0, font_size=28, color=WHITE)` | Wrapped text for anything you place yourself. |
 | `read_time(text)` | Seconds needed to read `text` (a string or a `wrap_text` object). |
 | `set_pace(factor)` | Scales every reading pause (default 0.5). Call once at the top of the lesson file. |
@@ -115,7 +146,9 @@ class S02_Chance(LessonScene):
   anything past the frame edge or over the section label, a Greek letter or sign shown before its
   `define`, `=` in front of a decimal with 4+ places, a bubble over 12 words, a voice line over 25,
   on-screen prose over 15, a bubble covering anything, anything in the caption strip, a section
-  outside its time budget, or more than 2 screen wipes. `--sheet` adds `videos/<id>_revision.pdf`; `--pages` adds contact
+  outside its time budget, more than 2 screen wipes, the question removed or faded below 0.3, a
+  section with `NEW` that never calls `wrong`, `check` and `hold`, or a moving camera without
+  `CAMERA_REASON`. `--sheet` adds `videos/<id>_revision.pdf`; `--pages` adds contact
   sheets. Set `EDPIPE_OUT` to change the output folder.
 - Frames caught in the middle of a transform look ghosted. That is normal. Judge the settled frames.
 
@@ -356,7 +389,7 @@ dot.clear_updaters()   # stop following
 | Class | Use |
 |---|---|
 | `Scene` | Default 2D |
-| `MovingCameraScene` | Zoom and pan: `self.camera.frame.save_state()`, `self.play(self.camera.frame.animate.scale(0.4).move_to(m))`, `self.play(Restore(self.camera.frame))` |
+| `MovingCameraScene` | In a lesson the camera stays still: move the picture. When the camera move IS the idea (the dive into a GPU in `examples/gpu_matmul.py`), set `CAMERA_REASON = "..."` on the section (a gate). Zoom and pan: `self.camera.frame.save_state()`, `self.play(self.camera.frame.animate.scale(0.4).move_to(m))`, `self.play(Restore(self.camera.frame))` |
 | `ThreeDScene` | 3D: `self.set_camera_orientation(phi=70*DEGREES, theta=-45*DEGREES)`, `ThreeDAxes`, `Surface(lambda u,v: ax.c2p(u,v,f(u,v)), u_range=..., v_range=...)`, `self.begin_ambient_camera_rotation(rate=0.2)`, `self.add_fixed_in_frame_mobjects(title)` keeps 2D text flat |
 
 Background colour: add `config.background_color = "#1e1e1e"` at the top of the file, or
@@ -369,17 +402,23 @@ Background colour: add `config.background_color = "#1e1e1e"` at the top of the f
 Named colours: `WHITE BLACK GRAY GREY RED GREEN BLUE YELLOW ORANGE PURPLE PINK TEAL GOLD MAROON`,
 each with `_A` (light) to `_E` (dark) shades, or any hex string `"#58C4DD"`.
 
-Colours with a fixed meaning, from `edpipe_kit` (do not use them for anything else in a lesson):
-| Name | Colour | Means |
-|---|---|---|
-| `GIVEN` | blue | data given in the question |
-| `ASKED` | yellow | what the question asks for; recipe and question titles |
-| `ANSWER` | green | a result, the boxed final answer, "REMEMBER" boxes |
-| `WARN` | red | a mistake or a wrong result |
-| `CHANGED` | orange | the part of an equation that just changed (`steps` applies it) |
+**Colour belongs to the quantities.** Before the first scene, write the lesson's colour map: one
+colour per quantity (`RED_BALL = "#e63946"` for red balls and every count of them, `I_C` for a
+current, a node's voltage for the node), and use it in the picture and in every equation all lesson
+long. A count of a mixed set stays white. Pick quantity colours that are not the answer green.
 
-Objects in the picture (red and blue balls, say) keep their own natural colours all lesson long;
-pick shades that cannot be confused with the five above where it matters.
+Roles are shown by shape and place, not by colour, so they never clash with a quantity:
+| Role | Shown by |
+|---|---|
+| where to look now | `spot(mob)`: one off-white box that slides (`SPOT`) |
+| a wrong move | `wrong(mob)`: grey cross (`CROSS`) and dimmed |
+| the answer | green box (`ANSWER`), `check` tick, `REMEMBER` boxes |
+| what is done | dimmed (`set_opacity(0.4)`) or parked at the side |
+| the question | on top, dimmed to 0.45 while working, never removed |
+
+`GIVEN`, `ASKED`, `WARN` and `CHANGED` still exist for old lessons. Do not colour a part of an
+equation to mark it as changed or important, and do not `Indicate(..., color=...)` with a colour:
+`Indicate(m, color=WHITE)` or `spot(m)`.
 
 - Sizes: equations 44–56, body text 28–32, labels 24–26. Nothing below 22 (`MIN_FONT`).
 - No title text. The grey `SECTION` label in the top-left corner is the only heading; keep
@@ -461,7 +500,12 @@ overlapping label or a clipped equation is a failure. Nothing is delivered until
    - [ ] every Greek letter, sign and technical word is introduced with `define` at its first use
    - [ ] each section opens on its question within 5 s, with no teaser or intro
    - [ ] the actual problem is drawn (the circuit, the field, the data), not an analogy for it
-   - [ ] the picture turns into the working; numbers come before symbols
+   - [ ] the picture turns into the working: every number is carried out of the picture (`carry`)
+   - [ ] numbers come before symbols, and each symbol replaces its number in place
+   - [ ] one colour per quantity, the same in the picture and every equation; nothing coloured for emphasis
+   - [ ] the question stays on screen; the picture keeps its zones; the camera stays still
+   - [ ] each new idea: reduced case first, the wrong move failing on the picture, the answer
+         checked on the picture, a hold, and the result read out in words on the board
    - [ ] the time matches the difficulty: routine steps fast, the new idea in small steps (`NEW`)
    - [ ] every question on the sheet is solved and boxed, with a `note("answer", ...)`
    - [ ] every explanation is a `voice()` line of one thought (25 words at most)

@@ -11,7 +11,12 @@ Every number comes from two_red_balls_solution.py. Only the question text is typ
 Conventions:
   # WHY:  the teaching rule the beat serves (references/manim.md §0)
 Colour is the thread: a count of red balls is RED_BALL in the bag and in every fraction, a count of
-blue balls is BLUE_BALL, the final answer sits in an ANSWER box.
+blue balls is BLUE_BALL, the wanted pairs and the final answer are ANSWER green. Nothing else is
+coloured: what to look at gets the spot box, a wrong move gets a grey cross.
+Grammar (references/manim.md §0): every number is carried out of the picture (carry), the question
+stays on top, the bag sits left and the working right, and a new idea gets its tempting wrong move
+(wrong), a check on the picture (check) and a silent hold (hold). The hard-step recipe starts
+with a reduced case; this sheet's bag (5 balls, 2 picks) is already that small, so it is drawn as is.
 """
 from edpipe_kit import *
 from two_red_balls_solution import (
@@ -55,13 +60,13 @@ class BagScene(LessonScene):
                                 color=GRAY_B, stroke_width=2).move_to(balls)
         return q, balls, sack
 
-    def chance(self, label, pair, colour, y):
-        eq = MathTex(rf"P(\text{{{label}}})", "=", fr(pair), font_size=40).move_to([COL_X, y, 0])
-        return tint(eq, colour, 2)
+    def chance(self, label, pair, y):
+        return MathTex(rf"P(\text{{{label}}})", "=", fr(pair), font_size=40).move_to([COL_X, y, 0])
 
     def count_into(self, wanted, everything, eq, run_time):
-        """The counted balls become the fraction: wanted balls on top, all the balls underneath."""
-        self.play(TransformFromCopy(wanted, eq[2][0]), TransformFromCopy(everything, eq[2][2:]),
+        """The counted balls become the fraction: wanted balls on top (in their colour), all the balls
+        underneath (a mixed bag, so white)."""
+        self.play(self.carry(wanted, eq[2][0]), self.carry(everything, eq[2][2:]),
                   FadeIn(eq[0], eq[1], eq[2][1]), run_time=run_time)
 
     def product(self, label, parts, colour, y, sources, run_time):
@@ -92,7 +97,7 @@ class S01_Q1(BagScene):
 
         # ---- first pick: the counted balls turn into the fraction ---------------------------
         # WHY: numbers first, and they come out of the picture; the red count stays red.
-        e1 = self.chance("1st red", f1, RED_BALL, 1.3)
+        e1 = self.chance("1st red", f1, 1.3)
         with self.voice("Start with the first pick. Every ball is equally likely to come out.") as v:
             self.play(q.animate.set_opacity(0.45), run_time=v.frac(0.3))
         with self.voice(f"{f1[0]} of the {f1[1]} balls are red, so the first ball is red with chance "
@@ -109,7 +114,17 @@ class S01_Q1(BagScene):
             self.play(out.animate.move_to(BAG_AT + DOWN * 1.3 + LEFT * 0.6), run_time=v.frac(0.6))
             self.play(FadeIn(tag.next_to(out, RIGHT, buff=0.25)), run_time=v.frac(0.25))
         left = VGroup(*balls[1:])
-        e2 = self.chance("2nd red", f2, RED_BALL, 0.1)
+        # WHY: name the tempting wrong move and show it failing on the picture, before the right one.
+        bad = self.chance("2nd red", f1, 0.1)
+        bad[2][0].set_color(RED_BALL)
+        with self.voice(f"Tempting: the second ball is red with chance {f1[0]} out of {f1[1]} again.") as v:
+            self.play(FadeIn(bad), run_time=v.frac(0.4))
+        with self.voice(f"But look at the bag: there are no longer {f1[1]} balls in it.") as v:
+            self.play(self.spot(bad[2][2:]), run_time=v.frac(0.3))
+            self.play(self.spot(left), self.wrong(bad, f"Not put back: the second pick is not ${fr(f1)}$ "
+                                                       "again; count it in the smaller bag."), run_time=v.frac(0.5))
+        self.play(FadeOut(bad), FadeOut(bad.edpipe_cross), self.spot(), run_time=0.5)
+        e2 = self.chance("2nd red", f2, 0.1)
         with self.voice(f"The bag has changed. Only {f2[1]} balls are left, and only {f2[0]} of them are red.") as v:
             self.play(sack.animate.stretch_to_fit_width(left.width + 0.6).move_to(left), run_time=v.frac(0.3))
             self.play(LaggedStart(*[Indicate(b, color=WHITE, scale_factor=1.25) for b in balls[1:RED]],
@@ -148,6 +163,7 @@ class S01_Q1(BagScene):
                         f"That is {good_pairs} boxes out of {all_pairs}.") as v:
             self.wait(v.frac(0.3))
             self.play(*[c[0].animate.set_fill(ANSWER, opacity=0.55) for c in good], run_time=v.frac(0.3))
+        self.hold()
 
         # ---- the working, in the question's own numbers -------------------------------------
         # WHY: the two fractions already on the board slide into the product: nothing is retyped.
@@ -162,19 +178,28 @@ class S01_Q1(BagScene):
             self.play(FadeIn(e3[7:]), run_time=v.frac(0.4))
             self.play(Create(box), run_time=v.frac(0.3))
         self.note("answer", f"Q1, both red, not put back: ${fr(unsimplified)} = {tex(ans)}$")
+        self.hold()
+
+        # ---- the answer, checked on the picture ---------------------------------------------
+        # WHY: put the result back on the picture: the green boxes ARE the answer, counted again.
+        with self.voice(f"Check it on the list: {good_pairs} green boxes out of {all_pairs} "
+                        f"is {ans.numerator} out of {ans.denominator}.") as v:
+            self.play(self.spot(VGroup(*good)), run_time=v.frac(0.3))
+            self.play(self.spot(e3[6]), run_time=v.frac(0.3))
+            self.play(self.check(rows), self.spot(), run_time=v.frac(0.3))
 
         # ---- the same steps with words for symbols; the idea is named last -------------------
-        # WHY: symbols only after the numbers. The trap (counting the second pick in the old bag) is
-        #      said once, here, where it matters; it gets no section of its own.
+        # WHY: symbols only after the numbers, and they come out of the numbers: each fraction of
+        #      the working turns into the name of its chance, straight underneath it.
         rule = MathTex(r"P(\text{1st, then 2nd})", "=", r"P(\text{1st})", r"\times",
                        r"P(\text{2nd, after the 1st})", font_size=30).move_to([COL_X, -2.25, 0])
         with self.voice("In general: the chance of the first, times the chance of the second after the first "
                         "has happened.") as v:
-            self.play(FadeIn(rule), run_time=v.frac(0.3))
+            self.play(*[TransformFromCopy(e3[i], rule[i]) for i in range(5)], run_time=v.frac(0.5))
         with self.voice("So always count the second pick in the changed bag.") as v:
-            self.play(Indicate(e2[2], color=CHANGED, scale_factor=1.3), Indicate(tag, color=CHANGED),
-                      run_time=v.frac(0.6))
-        self.wait(1.5)
+            self.play(self.spot(e2[2]), run_time=v.frac(0.4))
+        self.play(self.spot(), run_time=0.4)
+        self.hold()
 
 
 class S02_Q2(BagScene):
@@ -191,7 +216,7 @@ class S02_Q2(BagScene):
             self.play(Create(sack), FadeIn(balls), run_time=v.frac(0.3))
 
         # WHY: easy goes fast. The first pick is known from Q1, so it is written and passed.
-        e1 = self.chance("1st red", v1a, RED_BALL, 1.3)
+        e1 = self.chance("1st red", v1a, 1.3)
         out, home = balls[0], balls[0].get_center()
         with self.voice(f"The first pick is as before: {v1a[0]} red out of {v1a[1]}.") as v:
             self.play(q.animate.set_opacity(0.45), run_time=v.frac(0.15))
@@ -199,10 +224,18 @@ class S02_Q2(BagScene):
             self.play(out.animate.move_to(BAG_AT + DOWN * 1.3), run_time=v.frac(0.3))
 
         # WHY: the one new idea is a motion: the ball goes back, and the count is the same count.
-        e2 = self.chance("2nd red", v1b, RED_BALL, 0.1)
-        with self.voice(f"Now the ball goes back. The bag is exactly as it was: {v1b[1]} balls, "
-                        f"{v1b[0]} of them red.") as v:
+        # WHY: the tempting wrong move here is the habit from Q1: the smaller bag.
+        bad = self.chance("2nd red", f2, 0.1)
+        bad[2][0].set_color(RED_BALL)
+        with self.voice(f"Question one's habit says {f2[0]} out of {f2[1]}. But the ball goes back.") as v:
+            self.play(FadeIn(bad), run_time=v.frac(0.3))
             self.play(out.animate.move_to(home), run_time=v.frac(0.3))
+            self.play(self.spot(balls), self.wrong(bad, f"Put back: the bag is unchanged, so the second pick is "
+                                                         f"${fr(v1b)}$, not ${fr(f2)}$."), run_time=v.frac(0.3))
+        self.play(FadeOut(bad), FadeOut(bad.edpipe_cross), self.spot(), run_time=0.5)
+        e2 = self.chance("2nd red", v1b, 0.1)
+        with self.voice(f"The bag is exactly as it was: {v1b[1]} balls, "
+                        f"{v1b[0]} of them red.") as v:
             self.play(LaggedStart(*[Indicate(b, color=WHITE, scale_factor=1.25) for b in reds], lag_ratio=0.3),
                       run_time=v.frac(0.3))
         with self.voice(f"So the second pick is red with chance {v1b[0]} out of {v1b[1]} again.") as v:
@@ -215,20 +248,24 @@ class S02_Q2(BagScene):
             self.play(FadeIn(e3[5:]), run_time=v.frac(0.2))
             self.play(Create(SurroundingRectangle(e3[6], color=ANSWER, buff=0.08)), run_time=v.frac(0.2))
         self.note("answer", f"Q2, both red, put back: ${tex(v1)}$")
+        self.hold()
 
-        # WHY: the trap, folded into the question where it is true. Q1's line comes back, dimmed, to
-        #      compare: only the second fraction differs, and it is the one in the CHANGED colour.
+        # WHY: the check, on the picture: Q1's line comes back underneath. Only the second fraction
+        #      differs, and the bag shows why: with the ball back, more reds are left for the second pick.
         assert wrong == v1 and wrong != ans
         old = MathTex(fr(f1), r"\times", fr(f2), "=", tex(ans), font_size=32)
-        old[2].set_color(CHANGED)
+        tint(old, RED_BALL, 0, 2)
         old_tag = Text("Q1, not put back:", font_size=24, color=GRAY_A)
         cmp_row = VGroup(old_tag, old).arrange(RIGHT, buff=0.3).move_to([COL_X, -2.25, 0])
-        with self.voice("Using the first fraction twice is right only here, when the ball is put back.") as v:
-            self.play(Indicate(e3[4], color=CHANGED, scale_factor=1.3), run_time=v.frac(0.5))
-        with self.voice(f"In question one the ball stayed out, and the answer was {ans.numerator} out of "
-                        f"{ans.denominator}. So always ask first: does the ball go back?") as v:
+        with self.voice(f"Check: question one, ball out, gave {ans.numerator} out of {ans.denominator}. "
+                        "With the ball back, more reds stay, so the chance is higher.") as v:
             self.play(FadeIn(cmp_row), run_time=v.frac(0.3))
-        self.wait(1.5)
+            self.play(self.spot(e3[4]), run_time=v.frac(0.15))
+            self.play(self.spot(old[2]), run_time=v.frac(0.15))
+            self.play(self.spot(reds), self.check(e3[6]), run_time=v.frac(0.3))
+        with self.voice("So always ask first: does the ball go back?") as v:
+            self.play(self.spot(), run_time=v.frac(0.3))
+        self.hold()
 
 
 class S03_Q3(BagScene):
@@ -243,13 +280,13 @@ class S03_Q3(BagScene):
             self.play(Create(sack), FadeIn(balls), run_time=v.frac(0.3))
 
         # WHY: easy goes fast: three spoken lines, the picture doing the counting each time.
-        e1 = self.chance("1st blue", v2a, BLUE_BALL, 1.3)
+        e1 = self.chance("1st blue", v2a, 1.3)
         with self.voice(f"First pick: {v2a[0]} blue out of {v2a[1]}.") as v:
             self.play(q.animate.set_opacity(0.45), run_time=v.frac(0.2))
             self.count_into(blues, balls, e1, v.frac(0.6))
         out = balls[TOTAL - 1]
         left = VGroup(*balls[:TOTAL - 1])
-        e2 = self.chance("2nd blue", v2b, BLUE_BALL, 0.1)
+        e2 = self.chance("2nd blue", v2b, 0.1)
         with self.voice(f"One blue is gone, so the second pick is {v2b[0]} blue out of the "
                         f"{v2b[1]} left.") as v:
             self.play(out.animate.move_to(BAG_AT + DOWN * 1.3 + RIGHT * 0.6),
