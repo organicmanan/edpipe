@@ -1,7 +1,8 @@
 """Build the revision PDF from a lesson's notes JSON (written by LessonScene).
 
 Usage: python make_revision_sheet.py t15_notes.json videos/t15_revision.pdf   ("-" as the PDF: check the notes only)
-Sections: Symbols and words / Remember / Method / Answers / Recognise it by / Common mistakes.
+Sections: Symbols and words / Remember / Method / Answers / Recognise it by / Common mistakes /
+Toolkit / Try next (the cram variants and the long-road questions, with their answers).
 """
 import json
 import os
@@ -44,7 +45,8 @@ body += section("Remember", [rf"${p['tex']}$ \\[5pt] {esc(p['meaning'])}"
 for k, p in items:
     if k == "method":
         body += section(esc(p["title"]), [esc(s) for s in p["steps"]], "enumerate")
-for kind, title in [("answer", "Answers"), ("cue", "Recognise it by"), ("mistake", "Common mistakes")]:
+for kind, title in [("answer", "Answers"), ("cue", "Recognise it by"), ("mistake", "Common mistakes"),
+                    ("toolkit", "Toolkit (identities and integrals used)"), ("practice", "Try next")]:
     body += section(title, [esc(p) for k, p in items if k == kind])
 if not body:
     sys.exit(f"revision sheet: {src} holds no notes")

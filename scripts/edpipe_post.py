@@ -70,7 +70,7 @@ def main():
         for a, b, title in chapters:
             title = title.replace("=", r"\=").replace(";", r"\;").replace("#", r"\#")
             f.write(f"[CHAPTER]\nTIMEBASE=1/1000\nSTART={int(a * 1000)}\nEND={int(b * 1000)}\ntitle={title}\n")
-    cmd = [ffmpeg(), "-loglevel", "error", "-y", "-i", video, "-i", meta]
+    cmd = [ffmpeg(), "-nostdin", "-loglevel", "error", "-y", "-i", video, "-i", meta]
     srt = os.path.splitext(video)[0] + ".srt"
     if narrated and cues:
         with open(srt, "w", encoding="utf-8") as f:

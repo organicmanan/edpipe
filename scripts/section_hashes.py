@@ -59,11 +59,15 @@ for p in local_deps(path) + [os.path.join(here, "edpipe_kit.py"), os.path.join(h
                    os.path.join(here, "edpipe_brief.py")]:
     with open(p, "rb") as f:
         base.update(f.read())
-# The brief (pace, narration, captions, voice) changes every section.
+# The brief's pace, narration, captions and voice change every section. Its other fields (mode,
+# goal, which videos, which questions) change no frame, so they must not force a re-render.
 brief = os.path.splitext(os.path.abspath(path))[0] + "_brief.json"
 if os.path.exists(brief):
-    with open(brief, "rb") as f:
-        base.update(f.read())
+    import json
+    with open(brief, encoding="utf-8") as f:
+        b = json.load(f)
+    base.update(json.dumps({k: b.get(k) for k in ("pace", "narration", "captions", "voice")},
+                           sort_keys=True).encode())
 
 earlier = ""
 for n in sections:

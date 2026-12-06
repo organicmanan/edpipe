@@ -14,8 +14,8 @@ check() {
   if [ -x "$EDPIPE_PY" ] && "$EDPIPE_PY" -W ignore -c "import manim, scipy, sympy; print('manim', manim.__version__)"; then :; else
     echo "missing: $V with manim/scipy/sympy"; ok=0
   fi
-  if [ -x "$EDPIPE_PY" ] && "$EDPIPE_PY" -W ignore -c "import pypdf, docx"; then :; else
-    echo "missing: pypdf / python-docx (reading the user's PDF or Word sheet)"; ok=0
+  if [ -x "$EDPIPE_PY" ] && "$EDPIPE_PY" -W ignore -c "import pypdf, docx, pptx"; then :; else
+    echo "missing: pypdf / python-docx / python-pptx (reading the user's PDF, Word or PowerPoint material)"; ok=0
   fi
   if [ -x "$EDPIPE_PY" ] && "$EDPIPE_PY" -W ignore "$here/edpipe_voice.py" --check; then :; else ok=0; fi
   if [ -x "$EDPIPE_PY" ] && "$EDPIPE_PY" -m manim_turbo --version; then :; else
@@ -67,7 +67,7 @@ pip_install() {
 pip_install --upgrade pip
 pip_install "manim>=0.22.1,<0.23" scipy sympy
 # Reading the user's sheet: PDF and Word (pure-Python wheels, about 1 MB).
-pip_install "pypdf>=5" "python-docx>=1.1"
+pip_install "pypdf>=5" "python-docx>=1.1" "python-pptx>=1.0"
 # Voice: kokoro-onnx = onnxruntime + espeak-ng (bundled by espeakng-loader); no torch, no admin.
 # Wheels: win_amd64, win_arm64, macOS arm64 (14+), macOS x86_64 (pip falls back to onnxruntime 1.23.2, macOS 13+).
 pip_install "kokoro-onnx>=0.6.1,<0.7"

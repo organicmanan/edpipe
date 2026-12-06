@@ -34,10 +34,14 @@ fi
 command -v git >/dev/null || { echo "edpipe needs git"; exit 1; }
 mkdir -p "$HOME_DIR"
 if [ -d "$SKILL/.git" ]; then
-  git -C "$SKILL" pull --ff-only --quiet || { echo "edpipe: update failed. $SKILL has local changes or has diverged; fix or delete it, then re-run."; exit 1; }
+  # --rebase: the learner's reviews and owned ideas (learner/) are committed in this clone; they
+  # are replayed on top of the update instead of blocking it, then pushed back by the next sync.
+  git -C "$SKILL" pull --rebase --autostash --quiet || { git -C "$SKILL" rebase --abort 2>/dev/null || true
+    echo "edpipe: update failed. $SKILL has diverged; fix or delete it (back up $SKILL/learner first), then re-run."; exit 1; }
+  python3 "$SKILL/scripts/edpipe_learner.py" sync 2>/dev/null || python "$SKILL/scripts/edpipe_learner.py" sync 2>/dev/null || true
   echo "edpipe updated to $(cat "$SKILL/VERSION")"
 else
-  git clone --depth 1 --quiet "$REPO" "$SKILL"
+  git clone --quiet "$REPO" "$SKILL"     # full history: the learner's commits rebase onto updates
   echo "edpipe $(cat "$SKILL/VERSION") downloaded"
 fi
 chmod +x "$SKILL"/scripts/*.sh "$SKILL/install.sh"

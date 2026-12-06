@@ -48,6 +48,8 @@ score names the section of the video to fix.
 | 1.0.0 | tut15 | video | not run | | | | | |
 | 1.0.0 | tut15 | text | not run | | | | | |
 | 1.0.0 | tut15 | control | not run | | | | | |
+| 1.2.0 | tut15 | control | ai-haiku (fresh agent, sheet only) | 0 | 39/39 (100%) | 15/15, 24/24 | not marked | ceiling: the AI arms are uninformative for tut15 |
+| 1.2.0 | tut15 | text | ai-haiku (fresh agent, Sonnet chatbot answer, 1,065 words) | 0 | 39/39 (100%) | 15/15, 24/24 | not marked | ceiling, as above; only a human run counts |
 
 Known before this benchmark existed: in real exam preparation the 3.0.0 videos lost to plain text
 (informal, not scored).

@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # edpipe: build one lesson into a finished video (revision sheet and contact sheets on request).
 # Usage: build_video.sh lessons/<lesson>.py [-ql|-qm|-qh|-qk] [--fill <file>] [--script|--check] [--all] [--sheet] [--pages]
+#   The brief (lessons/<lesson>_brief.json) also picks the quality, one video or one per question
+#   ("videos": "one" | "each") and a subset of questions ("only": ["Q2", "Q4"]).
 #   --script check the storyboard skeleton (spoken lines and NEW, no animations yet): line lengths,
 #            captions, unspeakable text and each section's time budget. Seconds. It also numbers
 #            every empty beat (`pass  # @12`).
@@ -12,7 +14,7 @@
 #   --all    render every section again. Without it only sections whose code changed are rendered.
 #   --sheet  also write videos/<lesson>_revision.pdf.   --pages  also write contact sheets for a review.
 #   Section scenes must be named S01_..., S02_... (viewing order). Only those are rendered and joined.
-#   Output: videos/<lesson>.mp4
+#   Output: videos/<lesson>.mp4, or videos/<lesson>_Q<n>.mp4 per question
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/_env.sh"
@@ -53,6 +55,12 @@ scenes="$(grep -oE '^class S[0-9]{2}_[A-Za-z0-9_]*' "$name.py" | sed 's/^class /
 [ -n "$scenes" ] || { echo "edpipe: no section scenes (class S01_..., S02_...) in $name.py"; exit 1; }
 dup="$(echo "$scenes" | cut -c1-3 | uniq -d | tr '\n' ' ')"
 [ -z "$dup" ] || { echo "edpipe: section numbers used twice: $dup"; exit 1; }
+# The brief may ask for some questions only ("only": ["Q2", "Q4"]): those are rendered and joined.
+# Every section is still checked and merged, so a symbol an earlier, unselected section explains
+# stays explained.
+# shellcheck disable=SC2086
+sel="$(PYTHONPATH="$here" "$py" "$here/edpipe_brief.py" "$name.py" --select $scenes | tr -d '\r')" || exit 1
+[ -n "$sel" ] || exit 1
 
 export PYTHONPATH="$here:$lesson_dir${PYTHONPATH:+:$PYTHONPATH}"
 # Compiled bytecode is kept (outside the lesson folder): every section is its own Python process.
@@ -159,11 +167,17 @@ mkdir -p "$clips"
 state="$clips/_hashes.txt"; touch "$state"
 new="$("$py" "$here/section_hashes.py" "$src" "$q")"
 todo=""
-for s in $scenes; do
+for s in $sel; do
   h="$(echo "$new" | awk -v s="$s" '$1==s{print $2}')"
   old="$(awk -v s="$s" '$1==s{print $2}' "$state")"
   if [ "$all" = 1 ] || [ "$h" != "$old" ] || [ ! -f "$clips/$s.mp4" ] || [ ! -f "media/parts/$name/$s.json" ]; then
     todo="$todo $s"
+  fi
+done
+# Unselected sections are not rendered here, but their parts (from --check) still seed the merge.
+for s in $scenes; do
+  if [ ! -f "media/parts/$name/$s.json" ] && [ -f "$lesson_dir/media/parts/$name/$s.json" ]; then
+    mkdir -p "media/parts/$name"; cp "$lesson_dir/media/parts/$name/$s.json" "media/parts/$name/"
   fi
 done
 if [ -n "$todo" ]; then
@@ -197,24 +211,35 @@ else
   "$py" "$here/render_sections.py" merge "$src" - - - -- $scenes
 fi
 
-# Join. The list sits next to the clips and names them relatively, which every ffmpeg build can read.
-: > "$clips/_join.txt"
-for s in $scenes; do
-  [ -f "$clips/$s.mp4" ] || { echo "edpipe: $s was not rendered"; exit 1; }
-  echo "file '$s.mp4'" >> "$clips/_join.txt"
-done
-ffmpeg -loglevel error -y -f concat -safe 0 -i "$clips/_join.txt" -c copy "$out/$name.mp4"
+# Join: one video, or one per question (the brief's "videos"). Each list sits next to the clips and
+# names them relatively, which every ffmpeg build can read.
+# The list is read on fd 3, so ffmpeg and Python (which read stdin) cannot eat it; `made` holds
+# video names, never paths, because the output folder may contain spaces.
 # shellcheck disable=SC2086
-"$py" "$here/edpipe_post.py" "$name" "$out/$name.mp4" "$clips" $scenes
+plan="$("$py" "$here/edpipe_brief.py" "$name.py" --videos $sel | tr -d '\r')" || { echo "edpipe: could not read the brief's videos"; exit 1; }
+made=""
+while read -r vname vscenes <&3; do
+  [ -n "$vname" ] || continue
+  : > "$clips/_join.txt"
+  for s in $vscenes; do
+    [ -f "$clips/$s.mp4" ] || { echo "edpipe: $s was not rendered"; exit 1; }
+    echo "file '$s.mp4'" >> "$clips/_join.txt"
+  done
+  ffmpeg -nostdin -loglevel error -y -f concat -safe 0 -i "$clips/_join.txt" -c copy "$out/$vname.mp4"
+  # shellcheck disable=SC2086
+  "$py" "$here/edpipe_post.py" "$name" "$out/$vname.mp4" "$clips" $vscenes </dev/null
+  made="$made $vname"
+done 3<<< "$plan"
+[ -n "$made" ] || { echo "edpipe: no video was joined"; exit 1; }
 # The merged results belong beside the lesson (the review loop and the next --check read them there).
 for x in _notes.json _voice.json _layout.txt; do
   if [ -f "$name$x" ]; then cp "$name$x" "$lesson_dir/"; else rm -f "$lesson_dir/$name$x"; fi
 done
-echo "SECTIONS: $(echo $scenes)"
+echo "SECTIONS: $(echo $sel)"
 echo "CLIPS: $(cd "$clips" && { pwd -W 2>/dev/null || pwd; })   (one <Section>.mp4 per section, for the review loop)"
-echo "VIDEO: $out/$name.mp4"
+for v in $made; do echo "VIDEO: $out/$v.mp4"; done
 
 notes_and_sheet
-if [ "$pages" = 1 ]; then "$here/check_video.sh" "$out/$name.mp4"; fi
+if [ "$pages" = 1 ]; then for v in $made; do "$here/check_video.sh" "$out/$v.mp4"; done; fi
 report_gates
 echo "DONE.  Optional: --sheet adds a one-page revision PDF, --pages adds contact sheets for a review (references/review.md)."

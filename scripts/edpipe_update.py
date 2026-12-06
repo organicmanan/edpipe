@@ -16,7 +16,23 @@ import sys
 import time
 import urllib.request
 
-REPO = "organicmanan/edpipe"
+
+
+def _repo():
+    """owner/name of the GitHub repo this copy was cloned from (a fork updates from itself)."""
+    try:
+        import subprocess
+        url = subprocess.run(["git", "-C", os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                              "remote", "get-url", "origin"], capture_output=True, text=True, timeout=5).stdout
+        m = re.search(r"github\.com[:/]([^/\s]+/[^/\s]+?)(?:\.git)?\s*$", url)
+        if m:
+            return m.group(1)
+    except Exception:
+        pass
+    return "organicmanan/edpipe"
+
+
+REPO = os.environ.get("EDPIPE_UPDATE_REPO") or _repo()
 RAW = f"https://raw.githubusercontent.com/{REPO}/main/VERSION"
 CHANGELOG = f"https://github.com/{REPO}/blob/main/CHANGELOG.md"
 INSTALL = f"curl -fsSL https://raw.githubusercontent.com/{REPO}/main/install.sh | bash -s -- --setup"

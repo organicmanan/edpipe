@@ -25,7 +25,7 @@ SPOT = "#f1faee"         # the one highlight box (spot): off-white, so it never 
 CROSS = GRAY_B           # the cross over a wrong move: neutral, never a quantity colour
 Q_MIN_OPACITY = 0.3      # the question may be dimmed, not hidden
 MIN_FONT = 22            # nothing on screen may end up smaller than this
-NOTE_KINDS = ("answer", "cue", "mistake")
+NOTE_KINDS = ("answer", "cue", "mistake", "practice", "toolkit")
 
 
 # ---------------------------------------------------------------------------
@@ -374,6 +374,7 @@ class LessonScene(VoiceMixin, Scene):
     SECTION = ""
     NEW = None   # the new concepts this section teaches, e.g. ["two-step chance", "P squared"]; [] for none
     CAMERA_REASON = ""   # a MovingCameraScene lesson must say why the camera moves (the default is: it doesn't)
+    NO_WRONG = ""        # a section with NEW but no real tempting mistake says why here; then wrong() is not required
 
     @property
     def lesson(self):
@@ -990,12 +991,14 @@ class LessonScene(VoiceMixin, Scene):
                                 "voice": e.get("voice"), "speed": e.get("speed")} for e in self._voice_log]
         self._save_part()
         if self.NEW and not SCRIPT:
-            missing = [h for h in ("wrong", "check", "hold") if h not in self._used]
+            needed = ("check", "hold") if str(self.NO_WRONG or "").strip() else ("wrong", "check", "hold")
+            missing = [h for h in needed if h not in self._used]
             if missing:
                 self._gate(("grammar", *missing), f"{name} teaches something new but never calls "
-                           f"{', '.join(m + '()' for m in missing)}. A new idea needs the tempting wrong move "
-                           "shown failing (wrong), the answer checked on the picture (check) and a silent "
-                           "hold after the hard result (hold). See references/storyboard.md.")
+                           f"{', '.join(m + '()' for m in missing)}. A new idea needs the answer checked on "
+                           "the picture (check), a silent hold after the hard result (hold) and, when a learner "
+                           "would really be tempted by a wrong move, that move shown failing (wrong); if there "
+                           "is none, say why in NO_WRONG = \"...\". See references/storyboard.md.")
         if isinstance(self, MovingCameraScene) and not self.CAMERA_REASON:
             self._gate(("camera",), f"{name} is a MovingCameraScene without CAMERA_REASON. Keep the camera "
                        "still and move the picture, or say why the camera has to move.")
@@ -1184,9 +1187,38 @@ class LessonScene(VoiceMixin, Scene):
         self.wait(2)
         self.clear_screen()
 
+    def dots(self, steps, region=None, font_size=24):
+        """The question's dots: its solution as 3-6 named steps in plain words, kept on screen in a
+        narrow region (e.g. area().cols(0.27, 0.73)[0]) while the working runs beside it. Returns a
+        Dots group: play d.show() once, d.at(i) when step i (from 0) starts, d.done() at the end.
+        The list is saved to the revision sheet as this question's method."""
+        steps = list(steps)
+        if not 2 <= len(steps) <= 7:
+            self._gate(("dots", len(steps)), f"dots(): {len(steps)} steps. A question is 3-6 dots, small "
+                       "enough to hold in your head; group steps that are one move.")
+        if not steps:
+            raise ValueError("dots(): give the question's steps, e.g. dots(['find the mean', 'check for t'])")
+        self._note("method", {"title": self.SECTION or type(self).__name__, "steps": steps})
+        r = region or self.area().cols(0.27, 0.73)[0]
+        # Number in its own column, text wrapped beside it: a wrapped step still reads as one item.
+        items = VGroup()
+        for i, s in enumerate(steps, 1):
+            num = Text(f"{i}.", font_size=font_size)
+            body = wrap_text(s, max_width=r.width - 0.35 - num.width - 0.12, font_size=font_size)
+            num.next_to(body, LEFT, buff=0.12).align_to(body, UP)
+            items.add(VGroup(num, body))
+        items.arrange(DOWN, aligned_edge=LEFT, buff=0.32)
+        items.move_to([r.left + 0.35 + items.width / 2, r.top - items.height / 2, 0])
+        if items.get_bottom()[1] < r.bottom - 1e-3:
+            self._gate(("dots-tall", len(steps)), "dots(): the list is taller than its region. Shorten the "
+                       "step names or give the list a taller region.")
+        return Dots(items)
+
     def note(self, kind, text):
         """Save a line for the notes gate and the revision sheet. kind: "answer" (a final answer),
-        "cue" (how to recognise the question type) or "mistake" (a trap). Text may hold $maths$."""
+        "cue" (how to recognise the question type), "mistake" (a trap), "toolkit" (an identity or
+        integral the sheet used) or "practice" (a cram variant or a long-road question to try next,
+        with its answer). Text may hold $maths$."""
         if kind not in NOTE_KINDS:
             raise ValueError(f"note: kind must be one of {NOTE_KINDS}, got {kind!r}")
         tex_escape(text)   # fail now, not when the sheet is built
@@ -1223,6 +1255,45 @@ class LessonScene(VoiceMixin, Scene):
             if kind == "term":
                 self._part["explains"] = sorted(set(self._part["explains"]) | _explains(payload["term"]))
             self._save_part()
+
+
+class Dots(VGroup):
+    """The dot list from scene.dots(): every step visible but dim, a pointer on the current one, the
+    finished ones kept readable. The pointer is a small grey triangle, never a colour."""
+
+    def __init__(self, items):
+        super().__init__(items)
+        self.items = items
+        self.pointer = Triangle(fill_color=GRAY_B, fill_opacity=1, stroke_width=0).scale(0.08).rotate(-PI / 2)
+        self.pointer.next_to(items[0], LEFT, buff=0.12)
+        self.current = None
+
+    def show(self, **kw):
+        """All steps appear, dim: the viewer sees the whole road before the first step."""
+        self.items.set_opacity(0.45)
+        return FadeIn(self.items, **kw)
+
+    def at(self, i, **kw):
+        """Step i (from 0) starts: it brightens and the pointer moves beside it."""
+        anims = [self.items[i].animate.set_opacity(1.0)]
+        if self.current is not None and self.current != i:
+            anims.append(self.items[self.current].animate.set_opacity(0.7))
+        target = self.pointer.copy().next_to(self.items[i], LEFT, buff=0.12)
+        if self.current is None:
+            self.pointer.move_to(target)
+            anims.append(FadeIn(self.pointer))
+        else:
+            anims.append(self.pointer.animate.move_to(target))
+        self.current = i
+        return AnimationGroup(*anims, **kw)
+
+    def done(self, **kw):
+        """The end: every step full strength, the pointer gone. This is what the viewer takes away."""
+        anims = [self.items.animate.set_opacity(1.0)]
+        if self.current is not None:
+            anims.append(FadeOut(self.pointer))
+        self.current = None
+        return AnimationGroup(*anims, **kw)
 
 
 class Region:

@@ -30,14 +30,27 @@ New concepts: <each idea this question needs that no earlier question taught, ea
 Picture: <the one drawing of the actual problem that stays on the board, and its zones
           (question band on top, which part of area() holds the picture, which the working)>
 Colours: <one colour per quantity, e.g. red = red balls and every count of them>
-Wrong move: <the tempting wrong move a learner makes here, and what on the picture shows it fails>
+Wrong move: <the tempting wrong move a learner makes here, and what on the picture shows it fails;
+             or "none: <why no learner would be tempted>" (then NO_WRONG on the section)>
 Check: <where on the picture the answer is confirmed>
+-- cram --
+Dots: <the solution as 3-6 named steps in plain words: "find the mean", "does it have t?", ...>
+Terms: <each word or symbol this viewer meets for the first time, with its one plain sentence>
+Letters: <each letter: fixed (a constant) or random, and what it stands for>
+Shortcuts: <each shortcut used, with the condition that makes it true here>
+Variants: <1-2 exam twists (from previous-year questions when there are any), each answer>
+-- long road --
+Problem first: <the problem the viewer cannot solve yet, which makes the idea necessary>
+Core picture: <the one picture that IS the idea, to be replayed in the head>
+Kid line: <the idea in a five-year-old's words: "it's like ...">
+Code: <the from-scratch code the idea becomes, or "none">
+After: <2-3 hard questions with answers, for after the video>
 """
 from edpipe_kit import *
 from <lesson>_solution import ...          # every number comes from here
 
 
-class S01_<Name>(LessonScene):
+class S01_Q1_<Name>(LessonScene):
     SECTION = "..."
     NEW = ["...", "..."]                    # the new concepts above
 
@@ -95,13 +108,98 @@ The step a learner gets stuck on (usually a `hard` concept) gets this shape, in 
 2. **Then the real case in 5 or more one-change beats.** One number, one arrow, one box per beat.
 3. **The tempting wrong move, named and shown failing on the picture.** Say the move a learner
    would make ("tempting: 3 out of 5 again"), write it, and show on the picture why it is wrong
-   (the bag has 4 balls now). Then cross it out (`wrong`). Once per new idea, not more.
+   (the bag has 4 balls now). Then cross it out (`wrong`). At most once per new idea, and only a
+   move a learner would really make: an invented mistake wastes time and plants a wrong idea. When
+   there is none, the section says why in `NO_WRONG = "..."` and skips this step.
 4. **The result read in plain words**, pointing at the line it reads.
 5. **The check on the picture.** Put the answer back on the picture and see it agree (6 green
    boxes of 20 is 3/10). Then tick it (`check`).
 6. **A hold.** 1–3 s of silence (`hold`) on the settled result before anything else happens.
 
-The build gates the last three: a section with `NEW` must call `wrong`, `check` and `hold`.
+The build gates it: a section with `NEW` must call `check` and `hold`, and `wrong` unless
+`NO_WRONG` says why there is no tempting mistake.
+
+## Cram (exam tomorrow)
+
+*Got it* is: "I can do this question tomorrow with new numbers, with full confidence." What a cram
+viewer loses time on is not depth but holes: a word nobody explained, a letter whose role was never
+said, a test he has to assemble himself, a shortcut with no condition, a number computed three
+steps before it is used. Close every hole once, at the moment it opens, and the video is fast.
+
+1. **Dots.** The solution is 3–6 named steps in plain words, few enough to hold in the head:
+   "find the mean", "has it got t? stop", "find the autocorrelation", "only t1 - t2? WSS". On the
+   board from the start (`d = self.dots([...])`, `self.play(d.show())`), lit as each is worked
+   (`d.at(i)`), all full strength at the end (`d.done()`): the last frame is what he reproduces.
+   One dot is one idea; three moves hidden in one line are a defect. Questions that share a method
+   share the same dots, and the later ones say so ("same four dots").
+2. **The method first, with its stops.** A family of "test whether ..." questions starts with the
+   procedure: what to compute first, what result stops the test, what to do with an awkward case
+   (a result with both t1 - t2 and t1 + t2 in it). Each question then runs it.
+3. **A plain sentence before every symbol,** at the beat it first matters: what the object is ("X of t
+   is not one curve: it is a whole bundle of possible curves, one per outcome"), what the test means
+   ("wide-sense stationary: the average does not drift and the link between two times depends only
+   on the gap"). A term he will need again is said again in one line, not assumed. That includes
+   every term and abbreviation in the sheet's own title and headings, by the name the sheet uses
+   (the sheet says "SSS, WSS": say what strict-sense and wide-sense each mean, and which one a
+   question's "stationary" is).
+4. **Fixed or random, said.** "lambda is a fixed number; Y is the random one, so we average over
+   Y." That one sentence answers "why do we integrate with respect to y" before it is asked.
+5. **Shortcuts with all their conditions.** "E of A B splits into E A times E B because A and B are
+   uncorrelated, and only then", and "it is zero only because E A is zero as well". A shortcut
+   said with half its conditions plants the wrong rule ("uncorrelated means E of A B is zero").
+6. **Compute when needed.** No E[A²] before the step that uses it. If the test may stop at the
+   mean, the mean comes first and the rest only if it passes.
+7. **No skipped steps.** Each written line changes one thing; an integral is set up (what is
+   averaged, over what, with which density) before it is evaluated.
+8. **Pictures only at the hard step** (the bundle of curves; the average as a slice across them at
+   one time). The rest is clean algebra on the board.
+9. **The key move, in one line, after each answer:** "the whole question was: a squared sum is a
+   grid of R at the gaps". It is the line that answers "why couldn't I see that?", and the one
+   to remember when the numbers change.
+10. **1–2 exam variants after the answer,** each a short run of the same dots: the twist an
+    examiner would set (another time, another moment, a case where changed numbers flip the
+    result). From the previous-year questions when there are any. Nothing harder than that. Say
+    what the method cannot do when that is the obvious next question ("a third moment needs more
+    than the mean and R: the exam will not ask it").
+11. **The toolkit at the end, never up front:** the identities and integrals the sheet used, on one
+    card in the last section (`method("Toolkit", [...])`) and on the revision sheet
+    (`note("toolkit", ...)`). Never a lecture before the first question.
+
+## Long road (own it)
+
+*Got it* is: he can replay the picture in his head, explain it to a five-year-old, and solve hard
+(JEE Advanced-level) questions without stress. The danger here is ornamental maths: formulas shown,
+never needed.
+
+1. **Problem first.** Each idea opens on a problem he cannot yet solve ("which of these 1,000
+   weights do I blame for the error?"). The idea arrives as the only way through.
+2. **He builds it.** Derive, never hand over: every symbol is introduced because the problem forced
+   it, every step said with its reason, full rigour. A formula that is never used is cut.
+3. **One core picture per idea,** simple enough to replay with eyes closed, held on screen (`hold`).
+   It is the argument, not an illustration: every case the video covers (here, rain from above,
+   from in front, from behind) is the same picture changed, and each case's conclusion is read off
+   it. A case that needs a different picture, or a fraction read off the board instead, means the
+   core picture is the wrong one: find the one that stretches.
+4. **One kid line per idea** ("it's like ..."), said after the picture, mapped back to the maths.
+   It is in addition to the maths, never instead of it. It must stay true in every case the video
+   shows: test it against each edge case before writing it. A kid line that gives the wrong answer
+   on a case the video just crossed out teaches the mistake back.
+5. **Code from scratch where it fits:** a hand calculation with tiny numbers first, then the same
+   thing in plain code (no libraries), each line pointing to the maths it computes.
+6. **Starts from what he owns, by name** (`learner/owned.md`): "you already own the chain rule".
+7. **Hard questions after the video** (`After:` in the header, on the revision sheet with
+   `note("practice", ...)`), never before. A question he solves goes into the owned file. Hard means
+   JEE Advanced level: each needs at least two steps and joins the idea to something else (an angle,
+   an optimisation, a limit, a second idea he owns), and at least one is a case the video never
+   showed. A one-step plug-in is a check question, not a hard one. Each has its worked answer,
+   computed in the solution script.
+8. A topic is a series split where one idea needs another, at most about 6 new concepts per video.
+
+## Chemistry and other fact-heavy material (either mode)
+
+Striking animations of the actual thing (the molecule, the orbital, the electrons moving in the
+reaction), and memorisation broken into a few patterns: "these 40 reactions are 4 moves". Every
+fact that code cannot compute comes from `FACTS` in the solution file with its source.
 
 ## The rules the storyboard is held to
 
@@ -132,9 +230,14 @@ The build gates the last three: a section with `NEW` must call `wrong`, `check` 
 13. **Fixed zones, still camera.** The question, the picture and the working each have a place and
     keep it. Move the picture, not the camera.
 14. **The hard step has its shape** (see "The hard step"): reduced case, one-change beats, the
-    wrong move failing on the picture, the result in words, the check on the picture, a hold.
+    wrong move failing on the picture (when a real one exists), the result in words, the check on
+    the picture, a hold.
 15. **Equation and picture change in the same beat.** A ball leaves and the fraction changes in
     the same row.
+16. **The mode's own rules:** "Cram" or "Long road" above: dots, plain sentence before every
+    symbol, fixed or random said, shortcuts with conditions, nothing computed early, variants
+    (cram); problem first, derived not handed, core picture, kid line, code, questions after
+    (long road).
 
 ## A filled example
 
@@ -159,7 +262,7 @@ from edpipe_kit import *
 from markov2_solution import P
 
 
-class S03_Classes(LessonScene):
+class S03_Q3_Classes(LessonScene):
     SECTION = "Q3: classes"
     NEW = ["communicate", "recurrent vs transient"]
 
@@ -279,7 +382,9 @@ questions at once). It does not get your notes or this conversation. Then:
 
 > You are checking the script of a narrated maths video before it is animated. The viewer knows
 > `<the brief's baseline>`, has no book, teacher or website, and must be able to answer every
-> question on the sheet in an exam after watching once. The sheet is `<sheet path>`. The script
+> question on the sheet in an exam after watching once. Mode: `<cram | long road>` (cram: they must
+> redo these questions with new numbers tomorrow; long road: they must own the idea, explain it
+> simply and solve hard questions on it). The sheet is `<sheet path>`. The script
 > is `<lesson path>`. Read both with the Read tool. Open no other file.
 >
 > The script is Python, but read it as a storyboard: the docstring gives each question's answer,
@@ -288,7 +393,7 @@ questions at once). It does not get your notes or this conversation. Then:
 > number comes from) and the exact spoken line in `self.voice("...")`. `self.hold()` is a short
 > silence. Line length, timing and layout are checked by machine: do not report them.
 >
-> First solve each question yourself. Then, per section, answer only these five questions:
+> First solve each question yourself. Then, per section, answer only these questions (the seventh only for a long-road script):
 >
 > 1. **Untaught idea.** Does a spoken line use an idea, word or symbol this viewer would not know,
 >    that is neither declared nor taught in an earlier beat?
@@ -300,6 +405,15 @@ questions at once). It does not get your notes or this conversation. Then:
 > 5. **Lost.** Reading only the spoken lines and the `# SHOW:` comments, could the viewer now
 >    answer this question, and the same question with different numbers, alone? If not, name the
 >    first beat where they get lost.
+> 6. **Doubts left.** Play the viewer: a beginner who cannot read between the lines. List every
+>    question they would still have to ask someone, such as: what does this word mean; which letter
+>    is random and which fixed; why do we average over this letter; does this shortcut always hold;
+>    why compute this now; what do I do after this result; what if the result has both kinds of
+>    term. Each such question the script does not answer before it arises is a BLOCKER.
+> 7. **Long road only.** Is every case the video covers read off the same core picture? Is the kid
+>    line still true in every case shown (try it on each)? Are the after-questions really hard (two
+>    or more steps, joining the idea to something else, at least one new case), with answers? Each
+>    "no" is a BLOCKER.
 >
 > Report at most 6 defects per section, the most serious first, one per line:
 > `BLOCKER | POLISH  section  beat (quote its first words)  what is wrong  the replacement line(s)`
@@ -308,4 +422,6 @@ questions at once). It does not get your notes or this conversation. Then:
 >
 > Finish with one line per section: `S0n: OK` or `S0n: <k> BLOCKER`. Report only defects. Do not
 > praise, do not restate the script, do not ask for practice questions, extra examples, analogies,
-> a recap or a hook: the video leaves those out on purpose.
+> a recap or a hook beyond what the header declares (cram variants, long-road kid line and
+> after-questions): the video leaves the rest out on purpose.
+> Ask for nothing harder than the sheet in a cram video.

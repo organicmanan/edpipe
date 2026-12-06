@@ -1,25 +1,49 @@
 # edpipe
 
-**Give your AI agent a question sheet. Get back a narrated, exam-ready study video, drawn in
-[Manim](https://www.manim.community/) the way 3Blue1Brown and Khan Academy teach.**
+**Give your AI agent a question sheet, your exam material, or a topic you want to really understand.
+Get back narrated study videos, drawn in [Manim](https://www.manim.community/), that leave you able
+to do it yourself.**
 
 <p align="center">
   <img src="docs/demo.gif" width="720" alt="edpipe lesson: the tempting 3/5 for the second pick is crossed out because the bag now holds 4 balls; the product 3/5 × 2/4 = 6/20 = 3/10 is then checked against the 6 green boxes of the 20 pairs, with captions">
 </p>
 
 edpipe is a skill for AI coding agents (Claude Code, Codex, and any agent that reads
-`~/.agents/skills`). You say *"make me a video for questions 1 to 3 of this sheet"*; the agent asks
-four questions, solves every question in code, storyboards it, writes the Manim, checks it, looks at
-it, and renders it. Windows and macOS.
+`~/.agents/skills`). You say *"cram: tutorial 11, exam tomorrow"* or *"long road: backprop from
+scratch"*. The agent then:
+- asks a few questions, including tiny check questions to find out what you already know
+- shows you a short plan
+- solves every question in code
+- storyboards it, writes the Manim, checks it, looks at it, and renders it
+
+It runs on Windows and macOS.
+
+Its rules come from a real learner's real doubts: every content question asked while cramming a
+tutorial sheet with a chatbot from zero (`bench/tut11/doubts.md`). The video has to answer each one
+before it is asked.
+
+**Two modes, and you pick:**
+- **Cram (exam tomorrow).** You hand over sheets, previous-year questions, a theory PPT or bullet
+  tutorials. Each question is solved as a few named **dots** that stay on screen. Every term gets a
+  plain sentence before its symbol, every letter is labelled fixed or random, and every shortcut
+  comes with its condition. Nothing is computed before it is needed. Then come 1–2 exam-style
+  variants. The goal is "I can do this tomorrow with new numbers."
+- **Long road (own it).** You hand over a small question or a whole topic. Each idea is earned from
+  a problem that needs it, with full rigour, one core picture, one kid-language sentence, code from
+  scratch where it fits, and hard questions afterwards. The goal is "I can see it, explain it to a
+  five-year-old, and solve hard questions on it."
 
 - **The question on screen in 5 seconds.** No intro, no teaser, no analogy you didn't need.
 - **The actual problem, drawn.** The bag, the circuit, the field, the GPU; then the picture turns
   into the working, with the question's own numbers before any symbol.
 - **Every number flies out of the picture.** The 3 red balls become the 3; letters replace the
   numbers where they stand. One colour per quantity, the question always on screen, a still camera.
-- **The hard step is taught like a teacher would:** the tempting wrong move is named and shown
-  failing on the picture, the answer is checked on the picture, and the result gets a moment of
-  silence before the video moves on.
+- **The hard step is taught like a teacher would:** a tempting wrong move, when a learner would
+  really make one, is named and shown failing on the picture. The answer is checked on the picture,
+  and the result gets a moment of silence before the video moves on.
+- **It remembers you.** What you have shown you know (`learner/owned.md`) is never taught again.
+  Your review after each video (`learner/reviews/`) becomes a rule in the next release. Both sync
+  through the GitHub repo, so every machine has them.
 - **Time goes where the difficulty is.** A lookup takes 30 seconds; a question with six new ideas
   gets minutes of small visual steps. The build holds every section to that budget.
 - **Every number is computed, never typed:** a solution script with exact arithmetic and asserts.
@@ -34,14 +58,16 @@ it, and renders it. Windows and macOS.
 
 | Question | Choices | What it changes |
 |---|---|---|
-| Final render | **720p** · 1080p | output quality |
+| Mode | **Cram** · Long road | dots and exam variants, or earned ideas, kid line, code, hard questions after |
+| Material | sheets, PDFs, PPT, Word, previous-year questions, a question, a topic | what is taught, in what order |
+| Render | **720p** · 1080p; **voice + captions** · text bubbles only | quality, audio, captions |
+| Videos | **all in one** · one per question · only some questions | the output files |
 | Pace | ultra-beginner · **beginner** · medium · fast | reading time, voice speed, pauses, time budget |
-| Narration | **on**: voice + captions · off: text bubbles only | audio, captions, bubbles |
-| Starting point | free text: *"I know Ohm's law, never seen a BJT"* | where section 1 starts, what is never explained |
-| Goal (optional) | *"exam 12 Dec, must solve Q1–Q6"* | which questions, how deep |
+| What you know | tiny check questions (*"d/dx of sin(x²)?"*), asked once ever | where each video starts, what is never explained |
 
-The answers become `lessons/<id>_brief.json`. One lesson source renders every way: change the
-brief and the build re-renders.
+Then it shows a plan of at most 8 lines: what it assumes, what it will teach, the order, and the dots or the series split. You say go, or change one thing. The answers become
+`lessons/<id>_brief.json`. One lesson source renders every way: a change of pace, voice, narration or
+captions re-renders; a change of `videos` or `only` only re-joins.
 
 ## Anything quantitative, in plain Manim
 
@@ -95,6 +121,37 @@ adds time that has not been measured yet. In 1.3.1 the agent no longer retypes t
 the animations: in one run of four agents at once, the sheet to every gate passed took 22.4 and
 22.2 min with that change and 24.2 and 28.1 min without (gate included), a gain within noise.
 
+## Does it beat a chatbot?
+
+**The doubt replay** (`bench/doubt_replay.md`). A real learner crammed Tutorial 11 (random
+processes, WSS) with a chatbot from zero, and asked 31 content questions along the way. Each arm
+below was written fresh, by a writer that never saw those questions. A blind grader then scored how
+many of the 31 each arm answers before they arise (2 points each).
+
+| Material for Tutorial 11 | Score (of 62) | Doubts left unanswered | Length |
+|---|---:|---:|---|
+| Chatbot answer ("solve and explain Q2–Q7") | 43 | 4 | 1,163 words |
+| edpipe 1.3.1 storyboard | 48 | 1 | 2,625 spoken words (~17 min) |
+| **edpipe 1.5.0 storyboard** (two independent writers) | **58 / 56** | **0 / 1** | 2,800 / 2,871 spoken words (~19 min) |
+
+**The long-road check** (`bench/long_road.md`) asked: why does running in the rain get you less wet?
+It scores whether the video opens on a problem the learner cannot yet solve, each idea is earned rather than handed over, has no ornament, has one core
+picture that carries every case and a kid line that stays true, covers the edge cases, and ends on
+hard questions. The total is out of 14.
+
+| Material | Score | Weak model's teach-back (of 2) |
+|---|---:|---:|
+| Chatbot answer | 6 | 2 |
+| edpipe 1.3.1 | 10 | 2 |
+| **edpipe 1.5.0** | **13** | 2 |
+
+No arm made a maths error.
+
+Read these as signals, not proof. They test the script, not the rendered video, with AI graders,
+and the 1.5 rules were written from these same doubts. The real tests are the next sheet's fresh
+doubt log and the learner's own reviews. The open gap is that the long-road after-questions are
+correct but not yet JEE Advanced level.
+
 ## What the build catches
 
 `build_video.sh --check` runs every lesson section without drawing a frame and lists each defect a
@@ -107,8 +164,9 @@ machine can see, so the agent fixes it before rendering:
 - a bubble over 12 words, a spoken line over 25, on-screen prose over 15
 - a section that runs outside its time budget, or wipes the screen more than twice
 - the question taken off the screen; a camera that moves without a reason
-- a section that teaches something new without showing the wrong move failing, checking the
-  answer on the picture and holding on the result
+- a section that teaches something new without checking the answer on the picture and holding
+  on the result, or without the wrong move failing (unless it says why no learner would be tempted)
+- a dot list too long to hold in your head, or too tall for its place
 
 Each gate line names the lesson line it fired at. Before any animation exists, `--script` checks
 the storyboard (the spoken lines, captions and each section's time budget) in seconds, and numbers
@@ -172,7 +230,7 @@ Ask your agent:
 
 > Make an edpipe video for question 3 on page 2 of tutorial7.pdf.
 
-It asks the four questions, then writes `lessons/<id>_brief.json`, `lessons/<id>_solution.py` and
+It asks its questions, shows the plan, then writes `lessons/<id>_brief.json`, `lessons/<id>_solution.py` and
 `lessons/<id>.py`, and builds:
 
 ```bash
@@ -182,8 +240,20 @@ It asks the four questions, then writes `lessons/<id>_brief.json`, `lessons/<id>
 ~/.edpipe/skill/scripts/build_video.sh lessons/<id>.py           # at the brief's quality; -ql for a draft
 ```
 
-Output in `videos/`: `<id>.mp4` with one chapter per question, and `<id>.srt` when narrated.
-`--sheet` adds a one-page revision PDF.
+Output in `videos/`: `<id>.mp4` with one chapter per section (or `<id>_Q<n>.mp4` per question with
+`"videos": "each"` in the brief; `"only": ["Q2", "Q5"]` renders just those), and a `.srt` beside each
+when narrated. `--sheet` adds a one-page revision PDF.
+
+After the render the agent asks for an optional review and saves it word for word:
+
+```bash
+python ~/.edpipe/skill/scripts/edpipe_learner.py review <id> "Q4: still didn't get why we integrate over Y"
+python ~/.edpipe/skill/scripts/edpipe_learner.py owned      # what you have shown you know
+python ~/.edpipe/skill/scripts/edpipe_learner.py reviews    # reviews no release has handled yet
+```
+
+Each one is committed and pushed to the repo the skill was cloned from, so pushing needs write access to it (for example, your own fork, set with `EDPIPE_REPO` when installing). Without that, the review stays on this machine and the next sync tries again. An update replays these commits on top of itself, so they are never lost.
+Whoever works on the next release starts from the open reviews.
 
 Try the bundled lesson:
 
@@ -198,7 +268,7 @@ Agents hear about new versions on their own: the build and `setup.sh --check` pr
 a newer edpipe is out, and manim-turbo does the same for itself:
 
 ```
-UPDATE: edpipe 1.3.1 is available (installed 1.3.0). What changed: <CHANGELOG.md link>. Update: <install command>
+UPDATE: edpipe 1.5.0 is available (installed 1.3.1). What changed: <CHANGELOG.md link>. Update: <install command>
 ```
 
 `SKILL.md` tells the agent to pass it on once, with what changed, and to ask before updating.
@@ -213,18 +283,19 @@ Changes: [`CHANGELOG.md`](CHANGELOG.md).
 | `SKILL.md` | The agent's instructions: the questions, the workflow, the rules |
 | `AGENT_INSTALL.md` | Step-by-step install and self-test for an agent |
 | `references/manim.md` | Teaching style (§0), tested Manim 0.22.1 notes, pitfalls, checklist |
-| `references/storyboard.md`, `review.md`, `benchmark.md` | Storyboard format, the look-and-fix loop, the blind exam test |
+| `references/storyboard.md`, `review.md`, `benchmark.md` | Storyboard format with the Cram and Long road rules, the look-and-fix loop, the benchmarks |
 | `scripts/build_video.sh` | The only build command: `--script`, `--fill`, `--check`, render, join, chapters, captions |
 | `scripts/edpipe_fill.py` | Puts the animation blocks into the skeleton's numbered beats |
 | `scripts/edpipe_kit.py` | `LessonScene`: the checks, `voice`, bubbles, captions, the frame (`ask`, `area`, `column`), helpers |
-| `scripts/edpipe_brief.py` | The brief's format and the pace profiles |
+| `scripts/edpipe_brief.py` | The brief's format: modes, pace profiles, which questions and how many videos |
+| `scripts/edpipe_learner.py`, `learner/` | What the learner owns and their reviews, synced through the repo |
 | `scripts/edpipe_voice.py` | Offline narration (Kokoro), cached per line |
 | `scripts/edpipe_post.py`, `frames.py` | Chapters and `.srt`; settled frames for the review |
 | `scripts/render_sections.py`, `edpipe_fast.py` | Dry run, and the renderer used when manim-turbo is missing |
 | `scripts/setup.sh`, `install.sh` | Toolchain and skill install |
 | `scripts/edpipe_update.py`, `CHANGELOG.md` | Update notices; what changed in each version |
 | `examples/` | `two_red_balls` (a whole lesson) and the circuit, field and GPU patterns |
-| `bench/` | Practice variants and scoring for the blind benchmark |
+| `bench/` | The doubt replay (`doubt_replay.md`, `tut11/`), the long-road check (`long_road.md`, `rain/`) and the blind exam benchmark (`tut15/`) |
 
 ## License
 

@@ -63,7 +63,7 @@ The style comes from 3Blue1Brown and Khan Academy, and from the multimedia-learn
 - **The hard step gets real time** (`references/storyboard.md`, "The hard step"): a reduced case
   first, then many one-change beats; the **tempting wrong move, named and shown failing on the
   picture** (`wrong`); the answer **put back on the picture as a check** (`check`); then **a silent
-  hold** (`hold`) before moving on. A section with `NEW` must call all three (a gate).
+  hold** (`hold`) before moving on. A section with `NEW` must call `check` and `hold`, and `wrong` unless it sets `NO_WRONG = "..."` (a gate).
 - **End by reading the result in words, on the board** ("so the second pick is counted in the
   changed bag"), pointing at the line it reads.
 - **Easy goes fast.** Do not explain what the viewer already knows. A routine step is written and passed.
@@ -84,7 +84,7 @@ The style comes from 3Blue1Brown and Khan Academy, and from the multimedia-learn
 ### 0d. Lesson toolkit (`scripts/edpipe_kit.py`): mechanics, not a shape to fill
 The kit gives layout checks, bubbles that keep clear of everything, the voice, and section saving.
 `define`, `steps`, `remember`, `method`, `note`, `recap`, `carry` and `spot` are optional helpers.
-A section with `NEW` must call `wrong`, `check` and `hold` (a gate); nothing else is required.
+A section with `NEW` must call `check` and `hold`, and `wrong` unless the class sets `NO_WRONG = "<why no learner would be tempted>"` (a gate); nothing else is required.
 Most of a lesson is raw Manim plus helpers you write for this video (see the `examples/`).
 A lesson is `lessons/<id>.py` plus `lessons/<id>_solution.py`. See `examples/two_red_balls.py`.
 ```python
@@ -119,7 +119,7 @@ class S02_Chance(LessonScene):
 | `remember(line_tex, meaning)` | Boxed memory hook: a formula (maths mode; words inside `\text{...}`) and its plain meaning. Saved for `recap` and the revision sheet. |
 | `recap(title="REMEMBER")` | Shows every `remember` hook of the lesson again, two per screen. Call it in the last section. |
 | `method(title, steps)` | Numbered list on a clear screen, saved to the revision sheet. |
-| `note(kind, text)` | Saved for the notes gate and the optional revision sheet. `kind` is `"answer"` (a final answer), `"cue"` (how to spot the question type) or `"mistake"` (a trap); anything else raises. |
+| `note(kind, text)` | Saved for the notes gate and the optional revision sheet. `kind` is `"answer"` (a final answer), `"cue"` (how to spot the question type), `"mistake"` (a trap), `"toolkit"` (an identity or integral the sheet used) or `"practice"` (a cram variant or long-road question to try next, with its answer); anything else raises. |
 | `clear_screen(keep=(), everything=False)` | Fades out everything except the section label, the question and `keep` (`everything=True` takes the question too). |
 | `wrap_text(text, max_width=5.0, font_size=28, color=WHITE)` | Wrapped text for anything you place yourself. |
 | `read_time(text)` | Seconds needed to read `text` (a string or a `wrap_text` object). |
@@ -134,6 +134,7 @@ almost every first-check defect was a line placed into the band or the caption s
 | Helper | What it does |
 |---|---|
 | `ask(text, short=None, read=[...], font_size=22, dim=0.45)` | The question band. The full question at the top while its spoken lines `read` are said (the first fades it in), then it shrinks to `short` and dims, and stays. Marks it as the question (gates). Returns it, also as `self.q`. |
+| `dots(steps, region=None, font_size=24)` | The question's dots (cram): its solution as 3–6 named steps in plain words, placed down a narrow region (default `area().cols(0.27, 0.73)[0]`, so the working goes in `area().cols(0.27, 0.73)[1]`). Returns a `Dots` group: `self.play(d.show())` once (all dim), `self.play(d.at(i))` as step i (from 0) starts (it brightens, a small grey pointer moves beside it), `self.play(d.done())` at the end (all full strength). Saved to the revision sheet as the question's method. A gate outside 2–7 steps or when the list is taller than its region. |
 | `area()` | The free `Region` under the question band and 0.1 above the caption strip: `.left .right .bottom .top .center .width .height`. `area().cols(0.55, 0.45)` and `.rows(0.6, 0.4)` split it (gap included). A zone of your own: `Region(self, left, right, bottom, top)`. |
 | `fit(mob, region=None, smallest_font=None)` | Scales `mob` down (never up) into the region (default `area()`) and centres it there. With `smallest_font`, a gate if its text would end under 22. |
 | `column(region=None, gap=0.25)` / `region.column()` | A working column. `col.put(mob, indent=0)` places the next line under the last, left-aligned, by its measured height (it does not add it: animate it in). A gate, with the lesson line, if it would pass the region's bottom or right edge. `col.beside(mob, ref)` puts a piece on the same line (checked the same way); `col.same_place(old, new)` puts a rewritten line where the old one stands. |
@@ -169,7 +170,8 @@ Every gate line names the lesson line it fired at (`..., lesson line 212: ...`):
   `define`, `=` in front of a decimal with 4+ places, a bubble over 12 words, a voice line over 25,
   on-screen prose over 15, a bubble covering anything, anything in the caption strip, a section
   outside its time budget, more than 2 screen wipes, the question removed or faded below 0.3, a
-  section with `NEW` that never calls `wrong`, `check` and `hold`, or a moving camera without
+  section with `NEW` that never calls `check` and `hold`, or `wrong` (unless `NO_WRONG` says why), a dot
+  list outside 2-7 steps or taller than its region, or a moving camera without
   `CAMERA_REASON`. `--sheet` adds `videos/<id>_revision.pdf`; `--pages` adds contact
   sheets. Set `EDPIPE_OUT` to change the output folder.
 - Frames caught in the middle of a transform look ghosted. That is normal. Judge the settled frames.

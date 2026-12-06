@@ -8,3 +8,8 @@ videos/
 *_voice.json
 *.srt
 *.ffmeta
+
+# Eddie Woo study: transcripts, frames and annotations quoting his videos stay local (not ours to
+# redistribute); only the distilled decomposition rules are shared.
+docs/woo-study/*
+!docs/woo-study/rules.md

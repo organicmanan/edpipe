@@ -13,7 +13,10 @@ Ask the user before anything that needs admin rights, a password, or a sign-in; 
   ask the user to install it with `winget install Python.Python.3.12 --architecture x64`.
 
 ## 2. git and curl
-- `git --version` and `curl --version`. The repository is public: no GitHub account is needed.
+- `git --version` and `curl --version`. The repository is public: no GitHub account is needed to
+  install. Syncing the learner's reviews and owned ideas (`scripts/edpipe_learner.py`) pushes to
+  the repo the skill was cloned from, which needs write access to it (for example, your own fork, given to the installer as
+  `EDPIPE_REPO`). Without it, they stay on this machine.
   If git is missing: macOS `xcode-select --install`, Windows `winget install Git.Git`.
 
 ## 3. System dependencies
@@ -58,12 +61,15 @@ Read, in this order, and keep them in mind for every edpipe request:
 3. `~/.edpipe/skill/examples/two_red_balls.py`: a whole lesson, every beat with its `# WHY:`.
 4. Skim `~/.edpipe/skill/references/storyboard.md` and `review.md`.
 
-Then tell the user, in at most five lines: that edpipe is installed and tested, the four questions
-you will ask before each video (quality, pace, narration, starting point), and that they can start
-with "make an edpipe video for ...". Tell them to restart the agent if the skill does not show up
-in its skill list.
+Then tell the user, in at most five lines:
+- that edpipe is installed and tested
+- what you will ask before each video: the mode (Cram or Long road), the material, render and voice, one video or one per question, pace, and a few tiny check questions on what they already know
+- that they can start with "cram: <sheet>" or "long road: <topic>"
+
+Tell them to restart the agent if the skill does not show up in its skill list.
 
 ## Updating later
 When a command prints a line starting with `UPDATE:`, follow `SKILL.md` → Updates: tell the user
 what changed (from `CHANGELOG.md`) and ask; on yes, re-run the command in step 4 (it updates the
-skill and the manim-turbo it pins), then `setup.sh --check`.
+skill and the manim-turbo it pins), then `setup.sh --check`. The update keeps the learner's files: their
+`learner/` commits are replayed on top of it.

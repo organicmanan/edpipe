@@ -3,6 +3,82 @@
 Newest first. Each entry says what changed, whether you need to do anything, and whether lessons
 you already made still build. Written to be read by people and by AI agents relaying an update.
 
+## 1.5.0
+- **Two modes, picked by the learner: Cram and Long road** (`SKILL.md`, `references/storyboard.md`).
+  - **Cram** ("exam tomorrow"): the material can be sheets, previous-year questions, a theory PPT
+    or bullet tutorials, taught in order of marks.
+    - Each question is a few named **dots** (3–6 steps in plain words) that stay on screen.
+    - The method comes first, with its stop conditions.
+    - Every term gets a plain sentence before its symbol, and every letter is labelled fixed or
+      random.
+    - Every shortcut comes with its condition, and nothing is computed before it is needed.
+    - Then 1–2 exam-style variants.
+  - **Long road** ("own it"): every idea is earned from a problem that needs it. It gets one core
+    picture, one kid-language sentence, and code from scratch where it fits, with hard questions
+    after the video.
+- **These rules come from a real learner's doubts:** all 31 content questions asked while
+  cramming Tutorial 11 with a chatbot from zero (`bench/tut11/doubts.md`).
+- **The critique has a seventh question, for long-road scripts only:** every case read off the same
+  core picture, a kid line true in every case, after-questions that are really hard.
+- **The critique has a sixth question, "Doubts left":** every question a beginner would still have
+  to ask is a BLOCKER.
+- **A new way to ask first:**
+  - the mode
+  - the material
+  - render and voice
+  - one video, one per question, or only some questions
+  - pace
+  - tiny **check questions** instead of "what do you know?", each asked once ever
+  - then a plan of at most 8 lines
+- **The learner's memory: `learner/owned.md` and `learner/reviews/`** (`scripts/edpipe_learner.py`).
+  - What the learner has shown they know is assumed, by name, and never taught again.
+  - After each render the agent offers an optional review and saves it word for word.
+  - Both are committed and pushed to the edpipe repo, so every machine has them.
+  - Every release starts from the open reviews, and each one becomes a rule or a gate.
+- **One video per question, or some questions only:** `"videos": "each"` and `"only": ["Q2", "Q5"]`
+  in the brief. Name sections `S01_Q1_...` (the `Q<n>` tag groups them). Output:
+  `videos/<id>_Q<n>.mp4`.
+- **Kit:** `self.dots([...])` is the dot list, with `d.show()`, `d.at(i)` and `d.done()`; a gate
+  fires outside 2–7 steps or when the list is taller than its region.
+  - A section with `NEW` no longer has to invent a wrong move: `NO_WRONG = "<why no learner would
+    be tempted>"` lifts the `wrong()` gate, while `check()` and `hold()` stay required.
+- **PowerPoint material:** `setup.sh` adds `python-pptx`.
+- **Chemistry and other facts code cannot compute** are listed in the solution file with their
+  source (`FACTS`).
+- **A new benchmark, the doubt replay** (`bench/doubt_replay.md`): a blind grader marks which of the
+  learner's real doubts a script answers before they arise. Arms: a chatbot answer, the 1.3.1
+  rules, and the 1.5.0 rules. Results:
+  - **Tutorial 11, out of 62:** chatbot 43 (4 doubts unanswered), 1.3.1 rules 48 (1 unanswered),
+    1.5.0 rules 58 and 56 (two independent writers; 0 and 1 unanswered). No arm made a maths error.
+  - **The rain question on the long-road check, out of 14:** chatbot 6, 1.3.1 rules 10, 1.5.0 draft
+    rules 11, 1.5.0 final rules 13.
+  - **Every gap the graders found became a rule:**
+    - name the sheet's own terms, such as SSS
+    - one line for each question's key move
+    - variants that say what the method cannot do
+    - a toolkit card at the end
+    - shortcuts with all their conditions
+    - one core picture that carries every case
+    - a kid line that is true in every case shown
+    - genuinely hard after-questions
+  - **Still open:** the after-questions are correct but not yet JEE Advanced level. These are script
+    tests by AI graders on doubts the rules were written from: the next sheet with a fresh doubt
+    log, and the learner's own reviews, are the real test (`bench/doubt_replay.md`, "Limits").
+- **The installer updates with `git pull --rebase`** (and clones with full history), so the
+  learner's own commits survive every update.
+  - `learner/owned.md` merges line by line (`.gitattributes`: `merge=union`), so two machines adding
+    ideas never conflict.
+  - The update check follows the repo the skill was cloned from, so a fork updates from itself.
+- **Fixes:**
+  - Output paths with spaces now work: the `VIDEO:` lines and `--pages` no longer break.
+  - ffmpeg can no longer swallow the list of videos to join.
+  - Changing the brief's `videos` or `only` re-renders nothing.
+  - The revision sheet gains "Toolkit" and "Try next" (`note("toolkit", ...)`, `note("practice", ...)`).
+- **Action needed:** re-run the install command with `--setup` (it installs `python-pptx`), then run
+  `setup.sh --check`.
+  - Lessons made with 1.3.x still build unchanged: sections named `S01_...` without a `Q` tag are
+    each their own part when `"videos": "each"`.
+
 ## 1.3.1
 - **The skeleton is never typed twice.** `--script` numbers every beat (`pass  # @12`); the agent
   writes only the animation code, `#@ 12` above each block (`#@ 12 after`, `#@ top` for helpers),
