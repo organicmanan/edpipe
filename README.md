@@ -24,6 +24,9 @@ it, and renders it. Windows and macOS.
   gets minutes of small visual steps. The build holds every section to that budget.
 - **Every number is computed, never typed:** a solution script with exact arithmetic and asserts.
 - **Narrated by a free, offline voice** (Kokoro), or text bubbles only. Your choice, per lesson.
+- **Built for the night before the exam.** On the hardest sheet we test with (transmission lines and
+  the Smith chart), one question goes from the PDF to a checked lesson in about 25 minutes of agent
+  time, with the voice made in the background while the agent works.
 - **Renders fast** with [manim-turbo](https://github.com/organicmanan/manim-turbo): sections in
   parallel, only what changed, frame-identical to stock Manim.
 
@@ -74,19 +77,37 @@ For a whole edpipe lesson (the 2 min 10 s narrated example above, 3 sections, on
 the dry run with every check takes **~18 s**, the 720p render with voice **40 s**, a rebuild with
 nothing changed **1.5 s**.
 
+Most of the time is the agent writing, not the computer rendering, so that is where edpipe saves
+it: the storyboard is the first draft of the lesson file (nothing is written twice), it gets one
+focused critique instead of rounds that never converge, and the kit lays out the question band and
+the working. Measured on Tutorial 7 Q4 (transmission lines, Smith chart; Opus agents, the
+i5-12500H laptop, from the sheet to every gate passed):
+
+| | Solution script | Storyboard | Critique | Scene code and checks | Total |
+|---|---:|---:|---:|---:|---:|
+| 1.2.0 | 1.7 min | 5.2 min | 16.4 min | 11.9 min | **35.2 min** |
+| 1.3.0, two fresh runs | 3.1 / 4.9 min | 3.6 / 3.6 min | 2.8 / 4.8 min | 13.5 / 12.4 min | **23.0 / 25.6 min** |
+
+Two blind reviewers scored the 1.3.0 videos against the 1.2.0 one on the review rubric and found no
+loss: no wrong numbers in any of them, and they disagreed on which was best.
+
 ## What the build catches
 
 `build_video.sh --check` runs every lesson section without drawing a frame and lists each defect a
 machine can see, so the agent fixes it before rendering:
 
 - anything cut off by the frame, covering the section label, or in the caption strip
-- two pieces of text touching; a bubble covering a drawing
+- two pieces of text touching; a line, curve, chart rim or arrowhead running through a label;
+  a bubble covering a drawing
 - a Greek letter or sign on screen before it is explained; `=` in front of a rounded decimal
 - a bubble over 12 words, a spoken line over 25, on-screen prose over 15
 - a section that runs outside its time budget, or wipes the screen more than twice
 - the question taken off the screen; a camera that moves without a reason
 - a section that teaches something new without showing the wrong move failing, checking the
   answer on the picture and holding on the result
+
+Each gate line names the lesson line it fired at. Before any animation exists, `--script` checks
+the storyboard (the spoken lines, captions and each section's time budget) in seconds.
 
 Then the agent looks: it pulls the settled frame of every beat and a fresh sub-agent reviews them
 against a rubric, section by section (`references/review.md`).
@@ -149,6 +170,7 @@ It asks the four questions, then writes `lessons/<id>_brief.json`, `lessons/<id>
 `lessons/<id>.py`, and builds:
 
 ```bash
+~/.edpipe/skill/scripts/build_video.sh lessons/<id>.py --script  # the storyboard: lines, captions, budgets
 ~/.edpipe/skill/scripts/build_video.sh lessons/<id>.py --check   # every check, no rendering
 ~/.edpipe/skill/scripts/build_video.sh lessons/<id>.py           # at the brief's quality; -ql for a draft
 ```
@@ -169,7 +191,7 @@ Agents hear about new versions on their own: the build and `setup.sh --check` pr
 a newer edpipe is out, and manim-turbo does the same for itself:
 
 ```
-UPDATE: edpipe 1.2.0 is available (installed 1.1.0). What changed: <CHANGELOG.md link>. Update: <install command>
+UPDATE: edpipe 1.3.0 is available (installed 1.2.0). What changed: <CHANGELOG.md link>. Update: <install command>
 ```
 
 `SKILL.md` tells the agent to pass it on once, with what changed, and to ask before updating.
@@ -185,8 +207,8 @@ Changes: [`CHANGELOG.md`](CHANGELOG.md).
 | `AGENT_INSTALL.md` | Step-by-step install and self-test for an agent |
 | `references/manim.md` | Teaching style (§0), tested Manim 0.22.1 notes, pitfalls, checklist |
 | `references/storyboard.md`, `review.md`, `benchmark.md` | Storyboard format, the look-and-fix loop, the blind exam test |
-| `scripts/build_video.sh` | The only build command: `--check`, render, join, chapters, captions |
-| `scripts/edpipe_kit.py` | `LessonScene`: the checks, `voice`, bubbles, captions, helpers |
+| `scripts/build_video.sh` | The only build command: `--script`, `--check`, render, join, chapters, captions |
+| `scripts/edpipe_kit.py` | `LessonScene`: the checks, `voice`, bubbles, captions, the frame (`ask`, `area`, `column`), helpers |
 | `scripts/edpipe_brief.py` | The brief's format and the pace profiles |
 | `scripts/edpipe_voice.py` | Offline narration (Kokoro), cached per line |
 | `scripts/edpipe_post.py`, `frames.py` | Chapters and `.srt`; settled frames for the review |

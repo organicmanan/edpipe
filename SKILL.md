@@ -44,28 +44,44 @@ question that introduces six ideas gets several minutes of small visual steps.
 1. **Toolchain:** `bash <skill>/scripts/setup.sh --check`. If something is missing, tell the user
    what, and ask before running `setup.sh`.
 2. **Get the exact questions** from the user's own source, and the official answers if any. Copy
-   word for word. If anything is unreadable, ask.
+   word for word. If anything is unreadable, ask. The edpipe venv reads both kinds of sheet:
+   `pypdf` for a PDF (`PdfReader(path).pages[i].extract_text()`) and `python-docx` for Word
+   (`Document(path).paragraphs`); if the text comes out garbled, look at the page image instead.
 3. **Solve in code first:** `lessons/<id>_solution.py` computes every answer exactly (`Fraction`,
    `sympy`, `numpy` for circuits and fields) and `assert`s each against the official answer. It
    also computes every quantity the picture will show (currents, node voltages, field samples,
    operating points, read counts). If an official answer is wrong, say so in the video and report.
-4. **Storyboard before code** (`references/storyboard.md`): per question, the declared `NEW`, the
-   time budget and a beat table (on screen / what changes / spoken line / where the eye goes).
-   A fresh sub-agent critiques it against the rules before any Manim is written.
-5. **Read the two nearest examples** in `examples/`, then **write** `lessons/<id>.py`: raw Manim
-   plus helpers you write for this video. Import every number from the solution script.
-   Every explanation is `with self.voice("...", target=thing):` around the animations it explains,
-   one thought per line (25 words at most). Narration on: spoken, captioned in the bottom strip.
+4. **Storyboard = the lesson skeleton** (`references/storyboard.md`): write `lessons/<id>.py`
+   with one header per question in the docstring (answer, `NEW` with weights, budget, picture and
+   zones, colours, wrong move, check) and, per section, its beats in order: a `# SHOW:` comment
+   (what changes `<-` where each new number comes from) over the exact spoken line in
+   `with self.voice("..."): pass`. Run `build_video.sh lessons/<id>.py --script` (seconds: line
+   lengths, captions, budgets; it also starts the narration's synthesis in the background) and fix
+   what it lists. Then **one** fresh sub-agent critiques the whole file (brief in
+   `references/storyboard.md`); fix its BLOCKERs; only a section with 3+ BLOCKERs gets one more look.
+5. **Fill in the animations** under the same lines: read the two nearest examples in `examples/`,
+   then replace each `pass` with what its `# SHOW:` says, in raw Manim plus helpers you write for
+   this video. Import every number from the solution script. Use the frame helpers for the question
+   band and the working (`ask`, `area`, `fit`, `column`, `references/manim.md` §0d); the picture
+   itself is your own code. Narration on: each line is spoken and captioned in the bottom strip.
    Narration off: the same words as a bubble beside `target` (or in the bottom strip without one),
    held for its reading time. Keep content above y = -2.85: the strip is reserved in both modes.
+   Write each section in one go; change the lesson with the Edit tool, never with sed, a heredoc or a
+   Python replace typed into the shell: a backslash in LaTeX (`\frac`, `\times`, `\tfrac`) turns
+   into a control character there.
 6. **Dry run until the gates pass:** `bash <skill>/scripts/build_video.sh lessons/<id>.py --check`.
+   Every section runs at once, about 10-40 s each, and the run prints the time per section. Each
+   gate line names the lesson line it fired at and says where both objects are and how far to move
+   one: fix every listed line with small edits there, then check once more, instead of fixing one
+   line per run or rewriting a section.
 7. **Look and fix, per section** (`references/review.md`): draft-render with `-ql`, extract the
    settled frame of each beat (`scripts/frames.py`), a fresh sub-agent with vision reviews them with
    the transcript against the rubric, fix only the failing sections, repeat (at most 3 rounds).
 8. **Render:** the same command without a quality flag: it renders at the brief's quality, through
    manim-turbo (parallel, incremental, frame-identical). Output: `videos/<id>.mp4` beside
    `lessons/`, with one chapter per section, plus `videos/<id>.srt` when narrated. Only changed
-   sections re-render.
+   sections re-render. A render reads a frozen copy of the lesson (`lessons/.edpipe_snapshot/`),
+   so the next section can be written, or a fix made, while a render runs in the background.
 9. **Report:** video path and length, gate result, what the review found and fixed, anything
    unverified. When there is time, run the blind benchmark (`references/benchmark.md`).
 
@@ -107,7 +123,8 @@ update also brings the manim-turbo release it was tested with.
 
 ## The gates (`GATES FAILED`, exit code 2)
 The build lists every defect a machine can catch: something cut off by the frame or covering the
-section label; two pieces of text touching; a Greek letter or sign shown before it is explained;
+section label; two pieces of text touching; a line, curve, grid line, chart rim or arrowhead
+running through a label (move it, or back it: `label.add_background_rectangle()`); a Greek letter or sign shown before it is explained;
 `=` in front of a long rounded decimal; a bubble over 12 words, a voice line over 25 or a Text over
 15; a bubble covering anything; anything in the caption strip; a section that does not declare
 `NEW`, or runs outside its time budget; more than 2 screen wipes in a section; the question
@@ -115,12 +132,12 @@ removed or faded out; a section with `NEW` that never calls `wrong`, `check` and
 camera without `CAMERA_REASON`. Apart from those three calls, no gate requires a teaching device. A render error is exit code 1.
 
 ## Files (`<skill>` = this folder)
-- `scripts/build_video.sh lessons/<id>.py [-ql|-qm|-qh|-qk] [--check] [--all] [--sheet] [--pages]`:
+- `scripts/build_video.sh lessons/<id>.py [-ql|-qm|-qh|-qk] [--script|--check] [--all] [--sheet] [--pages]`:
   the only build command. The flag overrides the brief's quality (`-ql` for drafts).
 - `scripts/edpipe_brief.py`: the brief's format, the pace profiles, quality flags.
 - `scripts/edpipe_post.py`: chapters and the `.srt`, after the join.
-- `scripts/edpipe_kit.py`: `LessonScene` (gates, bubbles, voice, `question`), optional helpers
-  `say`, `define`, `steps`, `remember`, `method`, `note`, `recap`, `clear_screen`.
+- `scripts/edpipe_kit.py`: `LessonScene` (gates, bubbles, voice, `question`), the frame (`ask`,
+  `area`, `fit`, `column`), optional helpers `say`, `define`, `steps`, `remember`, `method`, `note`, `recap`, `clear_screen`.
 - `scripts/edpipe_voice.py`: offline narration (Kokoro), cached per line; `EDPIPE_VOICE=off` for
   silent drafts.
 - `scripts/frames.py`: settled frame of each beat, for the review loop.

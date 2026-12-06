@@ -2,19 +2,43 @@
 
 Usage: python section_hashes.py lessons/<lesson>.py <quality-flag>
 Prints one line per section: "<SectionName> <hash>".
+       python section_hashes.py lessons/<lesson>.py --deps
+Prints the .py files beside the lesson that it imports (what a render snapshot must copy).
 
 A section's fingerprint covers: its own source, everything in the file outside the sections
-(imports, helpers, constants), the other .py files beside the lesson (the solution script), the
-kit, the brief, the quality, and the define()/known()/remember() lines of every earlier section (the symbol
-gate and recap() in a later section depend on them). Change any of these and the section renders again.
+(imports, helpers, constants), the .py files beside the lesson that it imports (the solution
+script, a shared header), the kit, the brief, the quality, and the define()/known()/remember() lines
+of every earlier section (the symbol gate and recap() in a later section depend on them). Change any
+of these and the section renders again.
 """
 import ast
-import glob
 import hashlib
 import json
 import os
 import re
 import sys
+
+def local_deps(path):
+    """The .py files beside the lesson that it imports, directly or through each other (a shared
+    header, the solution script). Other files in the folder (other lessons, scratch copies) are not
+    part of this lesson and must not make it render again."""
+    folder, seen, todo = os.path.dirname(os.path.abspath(path)), [], [os.path.abspath(path)]
+    while todo:
+        with open(todo.pop(), encoding="utf-8") as f:
+            tree = ast.parse(f.read())
+        names = [a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names]
+        names += [n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.level == 0 and n.module]
+        for name in names:
+            p = os.path.join(folder, name.split(".")[0] + ".py")
+            if os.path.exists(p) and p not in seen and p != os.path.abspath(path):
+                seen.append(p)
+                todo.append(p)
+    return sorted(seen)
+
+
+if len(sys.argv) > 2 and sys.argv[2] == "--deps":
+    print("\n".join(local_deps(sys.argv[1])))
+    sys.exit(0)
 
 path, quality = sys.argv[1], sys.argv[2]
 here = os.path.dirname(os.path.abspath(__file__))
@@ -30,8 +54,7 @@ for n in sections:
 
 base = hashlib.sha256(quality.encode())
 base.update("\n".join(l for i, l in enumerate(lines) if i not in inside).encode())
-others = [p for p in sorted(glob.glob(os.path.join(folder, "*.py"))) if os.path.abspath(p) != os.path.abspath(path)]
-for p in others + [os.path.join(here, "edpipe_kit.py"), os.path.join(here, "edpipe_tex.py"),
+for p in local_deps(path) + [os.path.join(here, "edpipe_kit.py"), os.path.join(here, "edpipe_tex.py"),
                    os.path.join(here, "edpipe_fast.py"), os.path.join(here, "edpipe_voice.py"),
                    os.path.join(here, "edpipe_brief.py")]:
     with open(p, "rb") as f:

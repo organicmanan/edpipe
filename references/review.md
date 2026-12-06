@@ -12,8 +12,9 @@ What the build gates already hold, so no reviewer needs to hunt for it: see SKIL
 
 A section is one question (or one part of a long question): one clip.
 
-1. **Render the section** as a fast draft (`-ql`). Its clip is
-   `media/videos/<lesson>/<res>/<Section>.mp4`.
+1. **Render the section** as a fast draft (`-ql`). Its clip is `<Section>.mp4` in the folder the
+   build prints on its `CLIPS:` line (inside `lessons/.edpipe_snapshot/<lesson>/media/`). The beat
+   start times are in `lessons/<lesson>_voice.json` (`start` of each line, real voice timings).
 2. **Extract the settled frames**, one per beat:
 
    ```
@@ -31,8 +32,8 @@ A section is one question (or one part of a long question): one clip.
    screen was meant to say and you will read that. A new sub-agent every round, so it has not
    seen the earlier rounds.
 5. **Fix** every rubric FAIL and every defect in groups W and R. Change the lesson code for that
-   section only. If the fix changes what is taught or in what order, change the storyboard row
-   first, then the code.
+   section only. If the fix changes what is taught or in what order, change the beat's `# SHOW:`
+   comment and spoken line first, then its animations.
 6. **Render that section again and nothing else.** The build re-renders only sections whose code
    changed; do not pass `--all`. Go to step 2 with `round<k+1>`.
 7. **Stop** when the reviewer returns `SECTION: PASS`, or after **3 rounds**. After round 3,

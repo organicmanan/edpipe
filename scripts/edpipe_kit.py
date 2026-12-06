@@ -12,6 +12,11 @@ from edpipe_tex import tex_escape
 from edpipe_voice import VoiceMixin
 import edpipe_brief
 
+# A render runs in a frozen copy of the lesson (build_video.sh): an image, SVG or other asset named
+# by a relative path is looked up in the lesson's own folder as well.
+if os.environ.get("EDPIPE_LESSON_DIR"):
+    config.assets_dir = os.environ["EDPIPE_LESSON_DIR"]
+
 BUBBLE_FILL = "#2b2d42"
 BUBBLE_EDGE = "#8ecae6"
 GIVEN, ASKED, ANSWER, WARN = BLUE, YELLOW, GREEN, RED
@@ -37,6 +42,9 @@ BUDGET_FACTOR = 1.0     # from the brief's pace: slower paces get more time per 
 HOLD = 2.0              # from the brief's pace: the silent hold after a hard result
 MAX_SPOKEN_BUBBLE_WORDS = 25   # narration off: the spoken line is shown as a bubble instead
 CAPTION_FONT = 24
+# build_video.sh --script: the storyboard skeleton (spoken lines, NEW, no animations yet). The gates
+# that need a picture wait for --check; the line, caption and budget gates run now.
+SCRIPT = os.environ.get("EDPIPE_SCRIPT") == "1"
 
 
 def budget(n_new):
@@ -181,14 +189,53 @@ def _explains(term):
 
 
 # Text kinds checked by the text-overlap gate, and the clear gap two of them must keep.
-_TEXT_TYPES = (Text, MarkupText, MathTex, Tex, SingleStringMathTex)
+# A DecimalNumber (and Integer) is one piece of text: its digits sit side by side on purpose.
+_TEXT_TYPES = (Text, MarkupText, MathTex, Tex, SingleStringMathTex, DecimalNumber)
 MIN_TEXT_GAP = 0.05
+CROSS_INSET = 0.04      # a line may graze a label's box edge; inside this inset it runs through the text
 
 
 def overlaps(a, b, pad=0.1):
     """True if the bounding boxes of mobjects a and b overlap (with padding)."""
     return not (a.get_right()[0] + pad < b.get_left()[0] or b.get_right()[0] + pad < a.get_left()[0]
                 or a.get_top()[1] + pad < b.get_bottom()[1] or b.get_top()[1] + pad < a.get_bottom()[1])
+
+
+def _box(m):
+    """(left, right, bottom, top) of m exactly as get_left()/get_right()/... compute them, in one pass:
+    a VMobject's edges come from its family's anchors, any other mobject's from all its points.
+    None if m has no points. The frame checks call this once per object instead of four times."""
+    if isinstance(m, VMobject):
+        parts = []
+        for sm in m.get_family():
+            p = sm.points
+            if len(p) == 0:
+                continue
+            if len(p) == 1:
+                parts.append(p)
+            else:
+                n = sm.n_points_per_cubic_curve
+                parts.append(p[0::n])
+                parts.append(p[n - 1::n])
+        if not parts:
+            return None
+        pts = np.concatenate(parts)
+    else:
+        pts = m.get_all_points()
+        if len(pts) == 0:
+            return None
+    lo, hi = pts.min(axis=0), pts.max(axis=0)
+    return (lo[0], hi[0], lo[1], hi[1])
+
+
+def _hit(a, b, pad):
+    """overlaps() on two boxes from _box()."""
+    return not (a[1] + pad < b[0] or b[1] + pad < a[0] or a[3] + pad < b[2] or b[3] + pad < a[2])
+
+
+def _clearance(a, b, pad):
+    """How far one of two overlapping boxes must move to clear the other: (sideways, up/down)."""
+    return (min(a[1], b[1]) - max(a[0], b[0]) + pad, min(a[3], b[3]) - max(a[2], b[2]) + pad)
 
 
 def assert_no_overlaps(*mobs, names=None):
@@ -388,23 +435,32 @@ class LessonScene(VoiceMixin, Scene):
     def _check_frame(self):
         """Every held frame is checked: anything past the frame edge is logged for the build to report."""
         hw, hh = config.frame_width / 2 + 0.02, config.frame_height / 2 + 0.02
+        head = _box(self.header) if self.header is not None else None
+        cap = _box(self._caption) if self._caption is not None else None
         for m in self.mobjects:
-            if m is self.header or len(m.get_all_points()) == 0:
+            if m is self.header or isinstance(m, ValueTracker):   # a tracker is a number, not a picture
+                continue
+            mb = _box(m)
+            if mb is None:
                 continue
             fault = None
-            if (m.get_left()[0] < -hw or m.get_right()[0] > hw
-                    or m.get_bottom()[1] < -hh or m.get_top()[1] > hh):
-                fault = "is cut off by the frame edge"
-            elif self.header is not None and overlaps(m, self.header, pad=0):
-                fault = "covers the section label (keep the top 0.8 units free)"
-            elif (self._caption is not None and m is not self._caption
-                  and any(len(p.points) and overlaps(p, self._caption, pad=0.05) for p in m.get_family())):
-                fault = "runs into the caption strip (keep content above y = -2.85)"
+            if mb[0] < -hw or mb[1] > hw or mb[2] < -hh or mb[3] > hh:
+                side = [s for s, out in (("left", mb[0] < -hw), ("right", mb[1] > hw),
+                                         ("bottom", mb[2] < -hh), ("top", mb[3] > hh)) if out]
+                fault = (f"is cut off by the frame edge ({'/'.join(side)}; it spans x {mb[0]:.2f}..{mb[1]:.2f}, "
+                         f"y {mb[2]:.2f}..{mb[3]:.2f}; the frame is x ±{hw - 0.02:.2f}, y ±{hh - 0.02:.2f})")
+            elif head is not None and _hit(mb, head, 0):
+                fault = (f"covers the section label (keep the top 0.8 units free; its top is at y {mb[3]:.2f}, "
+                         f"the label's bottom at y {head[2]:.2f})")
+            elif (cap is not None and m is not self._caption and _hit(mb, cap, 0.05)
+                  and any(len(p.points) and _hit(_box(p), cap, 0.05) for p in m.get_family())):
+                fault = (f"runs into the caption strip (keep content above y = -2.85; its bottom is at "
+                         f"y {mb[2]:.2f})")
             if fault:
                 key = _describe(m)
                 if key not in self._flagged:
                     self._flagged.add(key)
-                    msg = f"{type(self).__name__} at {self.renderer.time:.1f}s: {key} {fault}"
+                    msg = f"{type(self).__name__} at {self.renderer.time:.1f}s{self._where()}: {key} {fault}"
                     logger.warning(msg)
                     self._part["gates"].append({"msg": msg})
                     self._save_part()
@@ -416,6 +472,8 @@ class LessonScene(VoiceMixin, Scene):
     def _check_question(self):
         """The goal stays on screen: once the question is shown it may be dimmed, never removed,
         until a full-screen card (remember, method, recap) takes over the board."""
+        if SCRIPT:
+            return
         qs = [p for m in self.mobjects for p in m.family_members_with_points()
               if getattr(p, "edpipe_question", False)]
         if not qs:
@@ -434,7 +492,9 @@ class LessonScene(VoiceMixin, Scene):
         frame_area = config.frame_width * config.frame_height
         bubbles = [m for m in self.mobjects if isinstance(m, TextBubble)]
         for b in bubbles:
-            box = getattr(b, "box", b)
+            box = _box(getattr(b, "box", b))
+            if box is None:
+                continue
             for m in self.mobjects:
                 if m is b or m is self.header or isinstance(m, TextBubble):
                     continue
@@ -442,7 +502,7 @@ class LessonScene(VoiceMixin, Scene):
                     if (p.width * p.height > 0.35 * frame_area
                             or max(p.get_fill_opacity(), p.get_stroke_opacity()) < 0.05):
                         continue
-                    if overlaps(box, p, pad=0.02):
+                    if _hit(box, _box(p), 0.02):
                         key = ("covered", _describe(b), _describe(m))
                         self._gate(key, f"a bubble ('{getattr(b.content, 'original_text', '')!s:.40}') covers {_describe(m)}. Give the "
                                    "line a target with room beside it, drop the target (it then goes in the bottom "
@@ -471,24 +531,102 @@ class LessonScene(VoiceMixin, Scene):
                     s.get_fill_opacity() > 0.05 or s.get_stroke_opacity() > 0.05
                     for s in m.family_members_with_points()):
                 units.append(m)
+                if not in_bubble:          # a bubble's fill hides what is under its text
+                    free.append(m)
             for s in m.submobjects:
                 visit(s, inside_text or is_text, in_bubble)
 
+        free = []
         for m in self.mobjects:
             if m is not self.header:
                 visit(m, False)
+        self._check_text_crossed(free)
+        boxes = [_box(u) for u in units]
         for i in range(len(units)):
             for j in range(i + 1, len(units)):
-                a, b = units[i], units[j]
-                if overlaps(a, b, pad=MIN_TEXT_GAP):
-                    da, db = _describe(a), _describe(b)
+                a, b = boxes[i], boxes[j]
+                if _hit(a, b, MIN_TEXT_GAP):
+                    da, db = _describe(units[i]), _describe(units[j])
+                    dx, dy = _clearance(a, b, MIN_TEXT_GAP)
                     self._gate(("overlap", da, db), f"{da} touches or overlaps {db}. Text must keep a clear gap from other text: "
-                               "move one, or for a Matrix with fractions use v_buff=1.4 or more.")
+                               f"move one at least {dy:.2f} up/down or {dx:.2f} sideways (first spans x {a[0]:.2f}..{a[1]:.2f}, "
+                               f"y {a[2]:.2f}..{a[3]:.2f}; second x {b[0]:.2f}..{b[1]:.2f}, y {b[2]:.2f}..{b[3]:.2f}), "
+                               "or for a Matrix with fractions use v_buff=1.4 or more.")
+
+    def _check_text_crossed(self, units):
+        """No line, curve, chart rim, grid line or arrowhead may run through a label: the viewer
+        loses the number under it. A label with a backing (add_background_rectangle) is readable
+        over anything; a bubble, a caption, a wrong()-cross and a box drawn round text are exempt."""
+        cap = set(map(id, self._caption.get_family())) if self._caption is not None else set()
+        texts = []
+        for t in units:
+            if id(t) in cap or getattr(t, "background_rectangle", None) is not None:
+                continue
+            if max(max(p.get_fill_opacity(), p.get_stroke_opacity()) for p in t.family_members_with_points()) < 0.3:
+                continue
+            b = _box(t)
+            if b and b[1] - b[0] > 2 * CROSS_INSET and b[3] - b[2] > 2 * CROSS_INSET:
+                texts.append((t, (b[0] + CROSS_INSET, b[1] - CROSS_INSET, b[2] + CROSS_INSET, b[3] - CROSS_INSET)))
+        if not texts:
+            return
+        lines = []
+
+        def visit(m):
+            if (isinstance(m, _TEXT_TYPES + (TextBubble, Cross, SurroundingRectangle, ValueTracker))
+                    or m is self.header or m is self._spot or id(m) in cap):
+                return
+            if isinstance(m, VMobject) and len(m.points) >= 4 and (
+                    (m.get_stroke_width() > 0 and m.get_stroke_opacity() > 0.4) or m.get_fill_opacity() > 0.5):
+                lines.append(m)
+            for s in m.submobjects:
+                visit(s)
+
+        for m in self.mobjects:
+            visit(m)
+        for ln in lines:
+            lb = _box(ln)
+            near = [(t, b) for t, b in texts if lb and _hit(lb, b, 0)
+                    and ("crossed", _describe(t)) not in self._flagged]
+            if not near:
+                continue
+            pts = ln.points[: len(ln.points) // 4 * 4].reshape(-1, 4, 3)
+            for t, b in near:
+                lo = np.array([b[0], b[2]])
+                hi = np.array([b[1], b[3]])
+                # only the curve pieces whose control points come near this label
+                cmin, cmax = pts[:, :, :2].min(axis=1), pts[:, :, :2].max(axis=1)
+                cand = pts[np.all(cmax >= lo, axis=1) & np.all(cmin <= hi, axis=1)]
+                if not len(cand):
+                    continue
+                n = int(min(400, max(2, np.ceil(np.linalg.norm(np.diff(cand, axis=1), axis=2).sum(1).max() / 0.02))))
+                s = np.linspace(0, 1, n)[:, None]
+                bern = np.hstack([(1 - s) ** 3, 3 * s * (1 - s) ** 2, 3 * s ** 2 * (1 - s), s ** 3])   # n x 4
+                xy = np.einsum("nk,ckd->cnd", bern, cand[:, :, :2]).reshape(-1, 2)
+                inside = np.all((xy > lo) & (xy < hi), axis=1)
+                if inside.any():
+                    x, y = xy[inside][0]
+                    self._gate(("crossed", _describe(t)), f"{_describe(t)} has a line or shape ({type(ln).__name__}) running "
+                               f"through it (at x {x:.2f}, y {y:.2f}; the label spans x {b[0]:.2f}..{b[1]:.2f}, y {b[2]:.2f}..{b[3]:.2f}). "
+                               "Move the label clear of the line, or give it a backing: label.add_background_rectangle().")
+
+    def _where(self):
+        """', lesson line N': the line of the lesson file running when a gate fired, so a fix goes
+        straight to it (the innermost frame in the lesson file: its construct or one of its helpers)."""
+        try:
+            lesson = os.path.normcase(os.path.abspath(inspect.getfile(type(self))))
+        except (TypeError, OSError):
+            return ""
+        f = inspect.currentframe()
+        while f is not None:
+            if os.path.normcase(os.path.abspath(f.f_code.co_filename)) == lesson:
+                return f", lesson line {f.f_lineno}"
+            f = f.f_back
+        return ""
 
     def _gate(self, key, problem):
         if key not in self._flagged:
             self._flagged.add(key)
-            msg = f"{type(self).__name__} at {self.renderer.time:.1f}s: {problem}"
+            msg = f"{type(self).__name__} at {self.renderer.time:.1f}s{self._where()}: {problem}"
             if key[0] == "symbol":      # an earlier section may define it: the merge decides
                 self._part["gates"].append({"msg": msg, "symbol": key[1]})
             else:
@@ -505,7 +643,9 @@ class LessonScene(VoiceMixin, Scene):
                 tex = m.tex_string
                 for sym in sorted(_symbols(tex) - self._known):
                     self._gate(("symbol", sym), f"the symbol {_SYMBOL_NAMES.get(sym, sym)} is on screen in "
-                               f"'{tex[:50]}' before any define() explains it. Define it the moment it appears.")
+                               f"'{tex[:50]}' before any define() explains it. Define it the moment it appears: "
+                               f"define(...) it, or if the spoken line already explains it add "
+                               f"explains=[r\"{sym}\"] to that self.voice(...).")
                 if _ROUNDED_AFTER_EQUALS.search(tex):
                     self._gate(("rounded", tex), f"'{tex[:60]}' puts '=' before a long decimal. If the value is "
                                r"rounded write \approx; if it is exact, show it as a fraction.")
@@ -526,6 +666,65 @@ class LessonScene(VoiceMixin, Scene):
                        f"{smallest_font * s:.0f}, minimum {MIN_FONT}). Split it into two.")
         grp.scale(s).move_to([0, cy, 0])
         return s
+
+    # -- the frame: question band, picture area, working column (references/manim.md §0d) ----------
+    def ask(self, text, short=None, read=(), font_size=22, dim=0.45):
+        """The question band. The question in full at the top while `read` (its spoken lines) is
+        said, the first line fading it in; then it shrinks to `short` (one or two lines) and dims,
+        and stays for the whole section. area() and column() start below it. Returns it (self.q)."""
+        top_buff = 0.85 if self.header else 0.3
+
+        def band(t):
+            m = t if isinstance(t, Mobject) else wrap_text(t, max_width=config.frame_width - 0.8, font_size=font_size)
+            return self.question(m).to_edge(UP, buff=top_buff)
+
+        full = band(text)
+        if read:
+            for i, line in enumerate(read):
+                with self.voice(line):
+                    if i == 0:
+                        self.play(FadeIn(full), run_time=0.8)
+        else:
+            self.play(FadeIn(full), run_time=0.8)
+        if short is not None:
+            small = band(short).set_opacity(dim)
+            self.play(ReplacementTransform(full, small), run_time=1.0)
+            full = small
+        else:
+            self.play(full.animate.set_opacity(dim), run_time=0.5)
+        self.q = full
+        return full
+
+    def area(self):
+        """The free rectangle for the picture and the working: below the question band (or the
+        section label) and above the caption strip, 0.4 in from the sides. A Region: .left .right
+        .bottom .top .center .width .height, .cols(0.55, 0.45) / .rows(...) to split it, and
+        .column() for a working column inside it."""
+        q = getattr(self, "q", None)
+        if q is not None and q in self.mobjects:
+            top = q.get_bottom()[1] - 0.2
+        else:
+            top = self.header.get_bottom()[1] - 0.25 if self.header else 3.7
+        # 0.1 above the caption strip (-2.85): a label right on the line still touches a two-line caption.
+        bottom = -2.75 if (self.brief["captions"] or not self.brief["narration"]) else -3.6
+        hw = config.frame_width / 2 - 0.4
+        return Region(self, -hw, hw, bottom, top)
+
+    def fit(self, mob, region=None, smallest_font=None):
+        """Scale mob down (never up) to fit region (default: area()) and centre it there. With
+        smallest_font, a gate if its text would end up under MIN_FONT. Returns mob."""
+        r = region or self.area()
+        s = min(1.0, r.width / max(mob.width, 1e-6), r.height / max(mob.height, 1e-6))
+        if smallest_font and smallest_font * s < MIN_FONT:
+            self._gate(("fit", _describe(mob), round(mob.height, 1)), f"{_describe(mob)}: too much for its "
+                       f"area (text would shrink to {smallest_font * s:.0f}, minimum {MIN_FONT}). Split it.")
+        mob.scale(s).move_to(r.center)
+        return mob
+
+    def column(self, region=None, gap=0.25):
+        """A working column: put() stacks lines down from the top of region (default: area()),
+        left-aligned, each by its measured height. A gate when a line would pass the bottom."""
+        return Column(self, region or self.area(), gap)
 
     # -- explanation --------------------------------------------------------
     def _blockers(self, target):
@@ -679,7 +878,9 @@ class LessonScene(VoiceMixin, Scene):
     def _show_caption(self, text):
         cap = wrap_text(re.sub(r"\s+", " ", text), max_width=config.frame_width - 2.0,
                         font_size=CAPTION_FONT, color=GRAY_A if self.brief["narration"] else WHITE)
-        line = Text("Ag", font_size=CAPTION_FONT).height
+        line = _LINE_WIDTH.get(("Ag height", CAPTION_FONT))
+        if line is None:
+            line = _LINE_WIDTH[("Ag height", CAPTION_FONT)] = Text("Ag", font_size=CAPTION_FONT).height
         if cap.height > 2.9 * line:
             self._gate(("caption", text[:40]), f"the spoken line '{text[:40]}...' needs more than 2 caption lines. "
                        "Split it into two voice() lines.")
@@ -714,6 +915,10 @@ class LessonScene(VoiceMixin, Scene):
             color = fills.pop() if len(fills) == 1 else None
         if color is not None:
             dst.set_color(color)
+        if isinstance(dst, TipableVMobject) or isinstance(src, TipableVMobject):
+            # TransformFromCopy pads dst's family to match src's, which leaves an Arrow or Line with
+            # empty parts that crash later (Arrow has no points). A cross-fade between the shapes is safe.
+            return FadeTransform(src.copy(), dst, **kw)
         return TransformFromCopy(src, dst, **kw)
 
     def spot(self, mob=None, **kw):
@@ -778,9 +983,10 @@ class LessonScene(VoiceMixin, Scene):
                            f"{e['drift']:.1f}s past the spoken line. Shorten the run_times or say more.")
         # Beats and transcript for the review loop (scripts/frames.py --beats, references/review.md).
         self._part["voice"] = [{"start": e["start"], "duration": e["duration"], "text": e["text"],
-                                "spoken": not e.get("silent", False)} for e in self._voice_log]
+                                "spoken": not e.get("silent", False),
+                                "voice": e.get("voice"), "speed": e.get("speed")} for e in self._voice_log]
         self._save_part()
-        if self.NEW:
+        if self.NEW and not SCRIPT:
             missing = [h for h in ("wrong", "check", "hold") if h not in self._used]
             if missing:
                 self._gate(("grammar", *missing), f"{name} teaches something new but never calls "
@@ -799,8 +1005,33 @@ class LessonScene(VoiceMixin, Scene):
         """Fade out the board. The question stays (the goal stays on screen) unless everything=True."""
         self._wipes += 1
         keep = list(keep) + ([self.header] if self.header else [])
-        gone = [m for m in self.mobjects if not any(m is k for k in keep)
+        kept = {id(k) for k in keep}
+        # A kept item that sits inside a group on the scene (FadeIn(a, b) or LaggedStart(...) can add
+        # one) would fade with its group: open such groups (no points of their own) so it stays.
+        opened = True
+        while opened:
+            opened = False
+            for i, m in enumerate(self.mobjects):
+                if id(m) in kept or len(m.points) or not m.submobjects:
+                    continue
+                if any(id(f) in kept for f in m.get_family()[1:]):
+                    self.mobjects[i:i + 1] = list(m.submobjects)
+                    seen = set()     # a part may also be on the scene by itself: keep its first place
+                    self.mobjects[:] = [x for x in self.mobjects if not (id(x) in seen or seen.add(id(x)))]
+                    opened = True
+                    break
+        gone = [m for m in self.mobjects if id(m) not in kept
                 and (everything or not getattr(m, "edpipe_question", False))]
+        # A Line or Arrow always has points of its own (a DashedLine keeps them in its dashes).
+        broken = [m for m in gone if any(isinstance(p, TipableVMobject) and not isinstance(p, DashedLine)
+                                         and len(p.points) == 0 for p in m.get_family())]
+        for m in broken:
+            # Fading it out would crash ("Arrow has no points"); take it off and report the cause.
+            self._gate(("empty", _describe(m)), f"{_describe(m)} holds an Arrow or Line with no points, which crashes "
+                       "a fade. It comes from TransformFromCopy(text, arrow) or (arrow, dashed line): use "
+                       "self.carry(src, dst) or FadeTransform(src.copy(), dst) instead.")
+            self.remove(m)
+        gone = [m for m in gone if not any(m is b for b in broken)]
         if everything:
             self._q_done = True
             self._spot = None
@@ -987,6 +1218,77 @@ class LessonScene(VoiceMixin, Scene):
             if kind == "term":
                 self._part["explains"] = sorted(set(self._part["explains"]) | _explains(payload["term"]))
             self._save_part()
+
+
+class Region:
+    """A rectangle of the frame (scene.area()). Splits into columns or rows by fractions."""
+
+    def __init__(self, scene, left, right, bottom, top):
+        self.scene, self.left, self.right, self.bottom, self.top = scene, left, right, bottom, top
+
+    width = property(lambda self: self.right - self.left)
+    height = property(lambda self: self.top - self.bottom)
+    center = property(lambda self: np.array([(self.left + self.right) / 2, (self.bottom + self.top) / 2, 0.0]))
+
+    def cols(self, *fracs, gap=0.3):
+        """Split left to right: area().cols(0.5, 0.5) -> [left half, right half], gap between."""
+        usable, out, x = self.width - gap * (len(fracs) - 1), [], self.left
+        for f in fracs:
+            w = usable * f / sum(fracs)
+            out.append(Region(self.scene, x, x + w, self.bottom, self.top))
+            x += w + gap
+        return out
+
+    def rows(self, *fracs, gap=0.2):
+        """Split top to bottom: area().rows(0.6, 0.4) -> [top, bottom]."""
+        usable, out, y = self.height - gap * (len(fracs) - 1), [], self.top
+        for f in fracs:
+            h = usable * f / sum(fracs)
+            out.append(Region(self.scene, self.left, self.right, y - h, y))
+            y -= h + gap
+        return out
+
+    def column(self, gap=0.25):
+        return Column(self.scene, self, gap)
+
+    def __repr__(self):
+        return f"Region(x {self.left:.2f}..{self.right:.2f}, y {self.bottom:.2f}..{self.top:.2f})"
+
+
+class Column:
+    """Working lines stacked down a region, left-aligned, spaced by their measured heights."""
+
+    def __init__(self, scene, region, gap=0.25):
+        self.scene, self.region, self.gap, self.y = scene, region, gap, region.top
+
+    def put(self, mob, indent=0.0, gap=None):
+        """Place mob as the next line (it is not added: animate it in). Returns mob."""
+        r = self.region
+        mob.move_to([r.left + indent + mob.width / 2, self.y - mob.height / 2, 0])
+        self.y -= mob.height + (self.gap if gap is None else gap)
+        return self._inside(mob)
+
+    def beside(self, mob, ref, buff=0.3):
+        """Place mob on the same line, right of ref (a line already put). Returns mob."""
+        return self._inside(mob.next_to(ref, RIGHT, buff=buff))
+
+    def _inside(self, mob):
+        r = self.region
+        if mob.get_bottom()[1] < r.bottom - 1e-3:
+            self.scene._gate(("column", _describe(mob)), f"the working column is full: {_describe(mob)} would end at "
+                             f"y {mob.get_bottom()[1]:.2f}, below the column's bottom {r.bottom:.2f}. Dim and shrink "
+                             "earlier lines, start a second column (area().cols), or clear_screen(keep=...).")
+        if mob.get_right()[0] > r.right + 1e-3:
+            self.scene._gate(("column-wide", _describe(mob)), f"{_describe(mob)} is wider than its column (right edge "
+                             f"x {mob.get_right()[0]:.2f}, column ends at {r.right:.2f}). Shorten it or widen the column.")
+        return mob
+
+    def same_place(self, old, new):
+        """new where old stands (left edge and centre height), for a line rewritten in place."""
+        return new.move_to([old.get_left()[0] + new.width / 2, old.get_center()[1], 0])
+
+    def skip(self, dy):
+        self.y -= dy
 
 
 class _Captioned:

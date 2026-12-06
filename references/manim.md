@@ -111,7 +111,7 @@ class S02_Chance(LessonScene):
 | `say(text, target=None, direction=UP, keep=False, max_width=5.0, hold=None, avoid=None)` | Bubble with a tail pointing at `target`, held for its reading time, then removed (`keep=True` leaves it and returns it). It keeps clear of **everything on screen** by itself; if the asked side is taken it tries the other sides, further away, then a wider bubble, and raises if nothing fits. `avoid=[...]` replaces the automatic list. `hold` sets the seconds yourself. |
 | `define(term, meaning, target=None, **say_options)` | `say("<term> means <meaning>")` and adds the pair to "Symbols and words" on the revision sheet. Use it for every symbol and technical word, once, at first use. |
 | `steps(lines, why, pos=None, font_size=44, keep_all=False, colors=None)` | A derivation written downwards. `lines` is a list of lists of TeX parts; `why` has one reason per step (`len(lines) - 1`, checked). For each step the new line grows out of the old one with the `=` signs lined up, the spot box marks the changed parts, a bubble pointing at it gives the reason, then the old line dims. `colors={"R": BLUE}` keeps each quantity's colour in every line. Long chains scroll up. Returns the last line. |
-| `carry(src, dst, color=None)` | Returns `TransformFromCopy(src, dst)` and gives `dst` the quantity's colour (`color`, or `src`'s fill when all of it is one colour). Play it with the rest of the beat. |
+| `carry(src, dst, color=None)` | Returns `TransformFromCopy(src, dst)` (a `FadeTransform` of a copy when either is an Arrow or Line) and gives `dst` the quantity's colour (`color`, or `src`'s fill when all of it is one colour). Play it with the rest of the beat. |
 | `spot(mob)` / `spot()` | The one highlight box: created on the first call, slides to `mob` on the next, removed by `spot()`. Returns the animation. |
 | `wrong(mob, mistake=None)` | The tempting wrong move: grey cross, dimmed to 0.35. `mistake` goes on the revision sheet as a trap. Show why it fails on the picture in the same voice line. The cross is `mob.edpipe_cross`. Returns the animation. |
 | `check(mob, direction=RIGHT)` | A green tick beside `mob`, the place on the picture where the answer was confirmed. Returns the animation. |
@@ -127,6 +127,26 @@ class S02_Chance(LessonScene):
 | `known(r"\lambda")` | Tells the symbol gate that the bubble on screen explains this Greek letter or sign in words. Latin letters never need it. Not a way round `define`. |
 | `assert_no_overlaps(a, b, c, names=[...])` | Raises if any two overlap. Call it after building a layout by hand. |
 
+**The frame (use these instead of hand-placing the question and the working; they never place the
+picture's own parts).** Every lesson so far wrote the same question band and row list by hand, and
+almost every first-check defect was a line placed into the band or the caption strip.
+
+| Helper | What it does |
+|---|---|
+| `ask(text, short=None, read=[...], font_size=22, dim=0.45)` | The question band. The full question at the top while its spoken lines `read` are said (the first fades it in), then it shrinks to `short` and dims, and stays. Marks it as the question (gates). Returns it, also as `self.q`. |
+| `area()` | The free `Region` under the question band and 0.1 above the caption strip: `.left .right .bottom .top .center .width .height`. `area().cols(0.55, 0.45)` and `.rows(0.6, 0.4)` split it (gap included). A zone of your own: `Region(self, left, right, bottom, top)`. |
+| `fit(mob, region=None, smallest_font=None)` | Scales `mob` down (never up) into the region (default `area()`) and centres it there. With `smallest_font`, a gate if its text would end under 22. |
+| `column(region=None, gap=0.25)` / `region.column()` | A working column. `col.put(mob, indent=0)` places the next line under the last, left-aligned, by its measured height (it does not add it: animate it in). A gate, with the lesson line, if it would pass the region's bottom or right edge. `col.beside(mob, ref)` puts a piece on the same line (checked the same way); `col.same_place(old, new)` puts a rewritten line where the old one stands. |
+
+```python
+self.ask(Q_TEXT, short=Q_SHORT, read=["Question four.", "A 75 ohm line, VSWR 10 ..."])
+work, pic = self.area().cols(0.45, 0.55)
+chart = self.fit(build_chart(), pic)          # the picture: your own code, fitted to its zone
+col = work.column()
+s_line = col.put(MathTex(r"S = 10", font_size=40))
+```
+Every gate line names the lesson line it fired at (`..., lesson line 212: ...`): go straight there.
+
 - **Maths inside text:** any text given to `say`, `define`, `wrap_text`, `note` or the
   second argument of `remember` may hold `$...$` maths, for example `"so $x = \\frac{1}{2}$"`. A
   literal dollar sign is `\$`. Inline fractions are small; for a fraction the viewer must read, put
@@ -140,10 +160,12 @@ class S02_Chance(LessonScene):
   would cover, shows the bubble, and fades it all back. That works but costs the tail and a moment
   of the picture: when the log says "made room", clear the screen yourself if you can.
   Do not pass `avoid=[]` to force a spot. `say(keep=True)` that had to make room is a gate.
-- **Build:** `<skill>/scripts/build_video.sh lessons/<id>.py [-ql|-qm|-qh|-qk] [--check] [--all] [--sheet] [--pages]`.
-  `--check` runs every gate with no frames drawn. Otherwise it renders the changed `S01_...` scenes
+- **Build:** `<skill>/scripts/build_video.sh lessons/<id>.py [-ql|-qm|-qh|-qk] [--script|--check] [--all] [--sheet] [--pages]`.
+  `--script` checks the storyboard skeleton (lines, captions, budgets). `--check` runs every gate
+  with no frames drawn. Both start synthesising the narration in the background. Otherwise it renders the changed `S01_...` scenes
   in parallel, joins them into `videos/<id>.mp4`, and stops with `GATES FAILED` (exit code 2) for
-  anything past the frame edge or over the section label, a Greek letter or sign shown before its
+  anything past the frame edge or over the section label, two pieces of text touching, a line or
+  shape running through a label, a Greek letter or sign shown before its
   `define`, `=` in front of a decimal with 4+ places, a bubble over 12 words, a voice line over 25,
   on-screen prose over 15, a bubble covering anything, anything in the caption strip, a section
   outside its time budget, more than 2 screen wipes, the question removed or faded below 0.3, a
@@ -454,10 +476,13 @@ on the board, the general rule named last; later questions reuse the picture and
 
 | Symptom | Cause / fix |
 |---|---|
+| `... has a line or shape (Circle) running through it` | A grid line, curve, chart rim, wire or arrowhead crosses the label, so the number under it cannot be read. Move the label clear (beside the line, outside the chart, at the end of the arrow), or give it a backing: `label.add_background_rectangle()`. A label sitting on a printed chart scale needs the backing |
 | `NameError: ShowCreation / TextMobject / GraphScene` | Old manimlib API. Use `Create`, `Text`/`Tex`, `Axes` |
 | `LaTeX compilation error` | Use a raw string `r"..."`, balance braces, escape `%`/`&`/`_` in `Tex` text mode. The log is in `media/Tex/*.log` |
 | Text in `MathTex` shows no spaces | Use `\text{...}` or `\,` inside maths |
 | `TypeError: ... numpy.vectorize ... not a Python function` | scipy inside an updater (§6) |
+| Gate: "holds an Arrow or Line with no points" (was the crash `Arrow has no points`) | `TransformFromCopy(text, arrow)` or `(arrow, dashed line)` pads the arrow with empty parts. Use `self.carry(src, dst)` or `FadeTransform(src.copy(), dst)` |
+| `AssertionError`/`substring not found` while patching the lesson, or `<TAB>frac` in the file | LaTeX sent through a shell string: `\t`, `\f`, `\b` became control characters. Edit the lesson with the Edit tool |
 | Old object reappears after a transform | Transform vs ReplacementTransform confusion (§5) |
 | `GATES FAILED: ... touches or overlaps ...` | Two pieces of text are closer than 0.05 units, or on top of each other: a `Matrix` with fractions and the default row gap (use `v_buff=1.4` or more), a title left on screen above new working (fade it out first), an arrow label on a node letter. Move one of them. Never hide the gate |
 | `TextBubble: no clear spot ...` | Only from `TextBubble` used directly; `say` falls back instead. The screen is too full: fade out what is no longer needed, shorten the text or move the target (§0d) |

@@ -61,6 +61,27 @@ def free_memory_gb():
     return 8.0
 
 
+def trim_parsed_svgs(folder, cap_gb=1.0, keep_gb=0.7):
+    """edpipe_fast keeps parsed text and formulas on disk. Past cap_gb, the least recently used go
+    until keep_gb is left (one lesson is about 40 MB)."""
+    try:
+        files = [e for e in os.scandir(folder) if e.name.endswith(".pkl")]
+    except OSError:
+        return
+    stats = [(e.stat().st_mtime, e.stat().st_size, e.path) for e in files]
+    total = sum(s for _, s, _ in stats)
+    if total <= cap_gb * 1e9:
+        return
+    for _, size, path in sorted(stats):
+        if total <= keep_gb * 1e9:
+            break
+        try:
+            os.remove(path)
+            total -= size
+        except OSError:
+            pass
+
+
 def job_count():
     if os.environ.get("EDPIPE_JOBS"):
         return max(1, int(os.environ["EDPIPE_JOBS"]))
@@ -159,6 +180,15 @@ def main():
     todo, sections = rest[:cut], rest[cut + 1:]
     lesson = os.path.splitext(os.path.basename(file))[0]
     sources = section_sources(file)
+    if mode == "merge":
+        # After a render every section has just written its part (with the real voice timings), so
+        # only the merge is needed; a section with no part yet is checked.
+        todo = [s for s in sections if not os.path.exists(os.path.join("media", "parts", lesson, s + ".json"))]
+        if not todo:
+            drop_old_parts(lesson, sections)
+            merge(lesson, sections)
+            sys.exit(0)
+        mode = "check"
     new_hash = {}
     if mode == "render":
         with open(hashes, encoding="utf-8") as f:
@@ -176,7 +206,8 @@ def main():
             path = os.path.join(work, name)
             if time.time() - os.path.getmtime(path) > 6 * 3600:
                 shutil.rmtree(path, ignore_errors=True)
-    slots, lock, failed = Slots(job_count()), threading.Lock(), []
+    trim_parsed_svgs(os.path.join(os.environ.get("EDPIPE_CACHE") or os.path.join(HOME, "cache"), "svgmob"))
+    slots, lock, failed, took =Slots(job_count()), threading.Lock(), [], {}
 
     def run(section):
         if mode == "render":
@@ -185,12 +216,14 @@ def main():
             cmd = [sys.executable, "-m", "manim", "--dry_run", "--disable_caching", "-n", "100000", file, section]
         log = os.path.join(logs, section + ".log")
         slot = slots.acquire()
+        t0 = time.time()
         try:
             with open(log, "wb") as out:
                 code = subprocess.call(cmd, stdout=out, stderr=subprocess.STDOUT, env=env)
         finally:
             slots.release(slot)
         with lock:
+            took[section] = time.time() - t0
             if code != 0:
                 failed.append((section, log))
             elif mode == "render":
@@ -215,6 +248,9 @@ def main():
     run_all([s for s in todo if s not in late])
     if late and (mode == "check" or not failed):   # a check reports every section in one run
         run_all(late)
+    if took:
+        print(f"{mode} time per section: " + ", ".join(f"{s} {took[s]:.0f}s" for s in sections if s in took),
+              flush=True)
 
     merge(lesson, sections)
     for section, log in sorted(failed):

@@ -25,6 +25,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import sys
 import tempfile
 import time
@@ -472,7 +473,10 @@ class _VoiceCtx:
                  "duration": round(line.clip.duration, 3), "animated": round(elapsed, 3),
                  "drift": round(max(0.0, elapsed - line.clip.duration), 3),
                  "waited": round(max(0.0, rest), 3), "silent": line.clip.path is None,
-                 "cached": line.clip.cached}
+                 "cached": line.clip.cached,
+                 # The exact cache key's inputs, so --warm can synthesise this line ahead of the render.
+                 "voice": self.voice or current_voice(),
+                 "speed": _default_speed() if self.speed is None else self.speed}
         sc._voice_log.append(entry)
         return False
 
@@ -551,8 +555,46 @@ def _check() -> int:
     return 0 if ok else 1
 
 
+def warm(voice_json: str) -> int:
+    """Synthesise, ahead of the render, every spoken line a --check (or --script) run recorded in
+    <lesson>_voice.json, into the same cache the render reads. Run detached by build_video.sh; one
+    warm at a time per machine (a second one exits: the next check starts another)."""
+    lock = cache_dir() / ".warm.lock"
+    try:
+        lock.mkdir()
+    except FileExistsError:
+        # (os.kill(pid, 0) would terminate the process on Windows, so a lock is judged by its age:
+        # a running warm touches it after every line.)
+        try:
+            if time.time() - lock.stat().st_mtime < 120:
+                return 0                  # another warm is running
+        except OSError:
+            pass                          # left behind by a killed warm: take it over
+    (lock / "pid").write_text(str(os.getpid()))
+    made = 0
+    try:
+        with open(voice_json, encoding="utf-8") as f:
+            sections = json.load(f)
+        for lines in sections.values():
+            for e in lines:
+                if not e.get("voice"):     # ("spoken" is false in every dry run: not a filter here)
+                    continue
+                try:
+                    c = speak(e["text"], e["voice"], e["speed"])
+                    made += not c.cached
+                except Exception:         # an unspeakable line fails the build itself, not here
+                    continue
+                os.utime(lock)
+    finally:
+        shutil.rmtree(lock, ignore_errors=True)
+    print(f"edpipe_voice: warmed {made} new line(s)")
+    return 0
+
+
 if __name__ == "__main__":
     a = sys.argv[1:]
+    if len(a) == 2 and a[0] == "--warm":
+        sys.exit(warm(a[1]))
     if a == ["--fetch"]:
         print(fetch_model())
     elif a == ["--check"]:

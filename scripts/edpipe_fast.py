@@ -12,6 +12,8 @@ Set EDPIPE_FAST=0 to switch all of them off (to compare timings or to rule them 
 4. A cache that parallel processes can share. Sections render in parallel, one process each
    (render_sections.py). Each process works in a private folder; finished SVGs are copied in from
    the shared cache and published back to it in one step.
+5. Parsed SVGs on disk (_parsed_svg_cache): a text line or formula is parsed into paths once per
+   machine, then loaded back by every later check and render.
 """
 import contextlib
 import os
@@ -158,8 +160,82 @@ def _shared_cache():
         cls._text2svg = _text2svg
 
 
+def _parsed_svg_cache():
+    """Parsed SVGs kept on disk. Turning an SVG (every Text, MathTex and Tex) into Manim paths is
+    the slowest part of building a scene, and Text never reuses it even inside one process. The
+    result of the parse is stored under a hash of the SVG file's bytes plus every setting the parse
+    reads, so a line of text or a formula is parsed once per machine; later checks and renders load
+    the same paths back. A load that fails for any reason falls back to parsing."""
+    import hashlib
+    import pickle
+    import zlib
+
+    import manim
+    from manim import config
+    from manim.mobject.svg.svg_mobject import SVGMobject
+
+    cache = os.environ.get("EDPIPE_CACHE") or os.path.join(HOME, "cache")
+    folder = os.path.join(cache, "svgmob")
+    os.makedirs(folder, exist_ok=True)
+    tag = f"edpipe-svgmob-2|manim {manim.__version__}|"
+    memo = {}
+    original = SVGMobject.generate_mobject
+
+    def generate_mobject(self):
+        try:
+            data = self.get_file_path().read_bytes()
+        except Exception:
+            return original(self)
+        h = hashlib.sha1(tag.encode())
+        for part in (type(self).__module__, type(self).__qualname__, repr(self.svg_default),
+                     repr(self.path_string_config), str(config.renderer)):
+            h.update(part.encode() + b"\0")
+        h.update(data)
+        key = h.hexdigest()
+        path = os.path.join(folder, key + ".pkl")
+        blob = memo.get(key)
+        if blob is None:
+            with contextlib.suppress(OSError, zlib.error):
+                with open(path, "rb") as f:
+                    blob = zlib.decompress(f.read())
+                os.utime(path)          # last used: the oldest files go first when the cache is trimmed
+        if blob is not None:
+            try:
+                subs, ids = pickle.loads(blob)
+            except Exception:
+                blob = None
+            else:
+                memo[key] = blob
+                self.add(*subs)
+                self.id_to_vgroup_dict = ids
+                return self
+        original(self)
+        # Each glyph keeps the svgelements path it was built from; Manim reads it only while building
+        # the points (generate_points, already done), and it is most of a glyph's size on disk.
+        held = [(m, m.__dict__.pop("path_obj")) for m in self.get_family() if "path_obj" in m.__dict__]
+        try:
+            blob = pickle.dumps((list(self.submobjects), self.id_to_vgroup_dict), protocol=pickle.HIGHEST_PROTOCOL)
+        except Exception:
+            return self
+        finally:
+            for m, p in held:
+                m.path_obj = p
+        memo[key] = blob
+        tmp = f"{path}.{os.getpid()}.tmp"
+        try:
+            with open(tmp, "wb") as f:
+                f.write(zlib.compress(blob, 1))     # about 6x smaller, a few ms per MB
+            os.replace(tmp, path)
+        except OSError:
+            with contextlib.suppress(OSError):
+                os.remove(tmp)
+        return self
+
+    SVGMobject.generate_mobject = generate_mobject
+
+
 if ON:
-    for _patch in (_patch_encoder, _patch_copy, _shared_cache):
+    for _patch in (_patch_encoder, _patch_copy, _shared_cache, _parsed_svg_cache):
         try:
             _patch()
         except Exception as error:      # a different Manim build: render the slow way, never fail

@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # edpipe: build one lesson into a finished video (revision sheet and contact sheets on request).
-# Usage: build_video.sh lessons/<lesson>.py [-ql|-qm|-qh|-qk] [--check] [--all] [--sheet] [--pages]
+# Usage: build_video.sh lessons/<lesson>.py [-ql|-qm|-qh|-qk] [--script|--check] [--all] [--sheet] [--pages]
+#   --script check the storyboard skeleton (spoken lines and NEW, no animations yet): line lengths,
+#            captions, unspeakable text and each section's time budget. Seconds.
 #   --check  run every gate without drawing a single frame (seconds, not minutes). Do this first.
+#   Both start the narration's synthesis in the background, so the render finds it ready.
 #   --all    render every section again. Without it only sections whose code changed are rendered.
 #   --sheet  also write videos/<lesson>_revision.pdf.   --pages  also write contact sheets for a review.
 #   Section scenes must be named S01_..., S02_... (viewing order). Only those are rendered and joined.
@@ -10,15 +13,16 @@ set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/_env.sh"
 py="$EDPIPE_PY"
-usage="usage: build_video.sh lessons/<lesson>.py [-ql|-qm|-qh|-qk] [--check] [--all] [--sheet] [--pages]"
+usage="usage: build_video.sh lessons/<lesson>.py [-ql|-qm|-qh|-qk] [--script|--check] [--all] [--sheet] [--pages]"
 [ $# -ge 1 ] && [ -f "$1" ] || { echo "$usage"; exit 1; }
 [ -x "$py" ] || { echo "edpipe: run $here/setup.sh first (no Python at $py)"; exit 1; }
 f="$1"; shift
-q=""; check=0; all=0; sheet=0; pages=0
+q=""; check=0; script=0; all=0; sheet=0; pages=0
 for a in "$@"; do
   case "$a" in
     -ql|-qm|-qh|-qk) q="$a";;
     --check) check=1;;
+    --script) check=1; script=1;;
     --all) all=1;;
     --sheet) sheet=1;;
     --pages) pages=1;;
@@ -62,11 +66,23 @@ report_gates() {
     cat "$gates"
     exit 2
   fi
-  echo "GATES: passed. Nothing cut off, over the section label or touching other text; no symbol shown before its define();"
+  echo "GATES: passed. Nothing cut off, over the section label, touching other text or crossed by a line; no symbol shown before its define();"
   echo "       no '=' on a rounded decimal; no long on-screen prose; every section within its time budget; few wipes."
 }
 
+warm_voice() {
+  # Synthesise the recorded spoken lines in the background (2 threads, detached, one at a time per
+  # machine), so the render finds them cached: Kokoro takes about 0.45 s per second of speech.
+  local vj="$lesson_dir/${name}_voice.json"
+  if [ "${EDPIPE_WARM:-1}" != 0 ] && [ -s "$vj" ] && [ "$vj" -nt "$lesson_dir/$name.py" ]; then
+    ( EDPIPE_VOICE_THREADS=2 "$py" "$here/edpipe_voice.py" --warm "$vj" </dev/null >/dev/null 2>&1 & )
+  fi
+}
+
 if [ "$check" = 1 ]; then
+  # --script: the skeleton has spoken lines but no animations yet; the gates that need a picture
+  # (wrong/check/hold, the question on screen) wait for --check.
+  if [ "$script" = 1 ]; then export EDPIPE_SCRIPT=1; fi
   # Every section runs with no frames drawn, all at the same time. Bubble placement, the frame
   # guard and the teaching gates all run exactly as in a real render.
   # shellcheck disable=SC2086
@@ -74,7 +90,15 @@ if [ "$check" = 1 ]; then
     # Every crashed section, then every gate defect from the sections that ran: one run, the whole list.
     cat "$log"
     if [ -s "$gates" ]; then echo "GATES FAILED as well:"; cat "$gates"; fi
+    warm_voice
     echo "edpipe: check FAILED (fix every item above, then check again)"; exit 1
+  fi
+  grep -a "^check time per section" "$log" || true
+  warm_voice
+  if [ "$script" = 1 ]; then
+    if [ -s "$gates" ]; then echo "SCRIPT GATES FAILED:"; cat "$gates"; exit 2; fi
+    echo "SCRIPT: passed (line lengths, captions, budgets). NEXT: the critique, then the animations."
+    exit 0
   fi
   notes_and_sheet
   report_gates
@@ -86,12 +110,42 @@ fi
 turbo=0
 if [ "${EDPIPE_TURBO:-1}" != 0 ] && "$py" -c "import manim_turbo" 2>/dev/null; then turbo=1; fi
 tq="${q#-q}"
+# Render from a frozen copy of the lesson and the files it imports, so the lesson can be edited (the
+# next section written, a fix made) while this render runs: section processes start at different
+# times and would otherwise read whatever the file holds then. The render works inside the copy's
+# folder, which keeps its own media/ (clips reused by the next build); the merged notes, voice
+# timings and gate list are copied back beside the lesson at the end.
+snap="$lesson_dir/.edpipe_snapshot/$name"
+mkdir -p "$snap"
+# One render of a lesson at a time: a second build would overwrite the copy the first is reading.
+lock="$snap/.lock"
+if ! mkdir "$lock" 2>/dev/null; then
+  other="$(cat "$lock/pid" 2>/dev/null || true)"
+  if [ -n "$other" ] && kill -0 "$other" 2>/dev/null; then
+    echo "edpipe: another build of $name is rendering (pid $other). Wait for it to finish, then build again."; exit 1
+  fi
+  rm -rf "${lock:?}"; mkdir "$lock"          # left behind by a build that was killed
+fi
+echo $$ > "$lock/pid"
+trap 'rm -f "$log"; rm -rf "${lock:?}"' EXIT
+rm -f "$snap"/*.py "$snap"/*_brief.json
+cp "$name.py" "$snap/"
+if [ -f "${name}_brief.json" ]; then cp "${name}_brief.json" "$snap/"; fi
+while IFS= read -r d; do
+  d="${d%$'\r'}"
+  if [ -n "$d" ]; then cp "$d" "$snap/"; fi
+done < <("$py" "$here/section_hashes.py" "$name.py" --deps)
+export PYTHONPATH="$snap:$PYTHONPATH"
+# Images and other files the lesson opens by name are still found in the lesson folder (edpipe_kit).
+export EDPIPE_LESSON_DIR="$lesson_dir"
+cd "$snap"
+src="$name.py"
 if [ "$turbo" = 1 ]; then clips="media/turbo/$name/$tq"; else clips="media/videos/$name/$res"; fi
 mkdir -p "$clips"
 # Which sections changed since they were last rendered at this quality? (edpipe's fingerprint also
 # covers the kit, the brief and the symbols earlier sections define, which a plain renderer can't see.)
 state="$clips/_hashes.txt"; touch "$state"
-new="$("$py" "$here/section_hashes.py" "$name.py" "$q")"
+new="$("$py" "$here/section_hashes.py" "$src" "$q")"
 todo=""
 for s in $scenes; do
   h="$(echo "$new" | awk -v s="$s" '$1==s{print $2}')"
@@ -108,7 +162,7 @@ if [ -n "$todo" ]; then
   if [ "$turbo" = 1 ]; then
     # manim-turbo's own speed-ups replace edpipe_fast's (same patches, applied once).
     # shellcheck disable=SC2086
-    if ! EDPIPE_FAST=0 "$py" -m manim_turbo render "$name.py" $todo -q "$tq" --all -o "$clips/_changed.mp4" >"$log" 2>&1; then
+    if ! EDPIPE_FAST=0 "$py" -m manim_turbo render "$src" $todo -q "$tq" --all -o "$clips/_changed.mp4" >"$log" 2>&1; then
       tail -60 "$log"; echo "edpipe: render FAILED"; exit 1
     fi
     rm -f "$clips/_changed.mp4"
@@ -116,18 +170,19 @@ if [ -n "$todo" ]; then
       awk -v s="$s" '$1!=s' "$state" > "$state.tmp"; mv "$state.tmp" "$state"
       echo "$new" | awk -v s="$s" '$1==s' >> "$state"
     done
+    # Every rendered section wrote its part (notes, gates, real voice timings): merge them.
     # shellcheck disable=SC2086
-    "$py" "$here/render_sections.py" check "$name.py" - - - -- $scenes
+    "$py" "$here/render_sections.py" merge "$src" - - - -- $scenes
   else
     # shellcheck disable=SC2086
-    if ! "$py" "$here/render_sections.py" render "$name.py" "$q" "$state" "$clips/_new_hashes.txt" $todo -- $scenes >"$log" 2>&1; then
+    if ! "$py" "$here/render_sections.py" render "$src" "$q" "$state" "$clips/_new_hashes.txt" $todo -- $scenes >"$log" 2>&1; then
       tail -60 "$log"; echo "edpipe: render FAILED"; exit 1
     fi
   fi
 else
   echo "RENDER: nothing changed, every section reused"
   # shellcheck disable=SC2086
-  "$py" "$here/render_sections.py" check "$name.py" - - - -- $scenes
+  "$py" "$here/render_sections.py" merge "$src" - - - -- $scenes
 fi
 
 # Join. The list sits next to the clips and names them relatively, which every ffmpeg build can read.
@@ -139,7 +194,12 @@ done
 ffmpeg -loglevel error -y -f concat -safe 0 -i "$clips/_join.txt" -c copy "$out/$name.mp4"
 # shellcheck disable=SC2086
 "$py" "$here/edpipe_post.py" "$name" "$out/$name.mp4" "$clips" $scenes
+# The merged results belong beside the lesson (the review loop and the next --check read them there).
+for x in _notes.json _voice.json _layout.txt; do
+  if [ -f "$name$x" ]; then cp "$name$x" "$lesson_dir/"; else rm -f "$lesson_dir/$name$x"; fi
+done
 echo "SECTIONS: $(echo $scenes)"
+echo "CLIPS: $(cd "$clips" && { pwd -W 2>/dev/null || pwd; })   (one <Section>.mp4 per section, for the review loop)"
 echo "VIDEO: $out/$name.mp4"
 
 notes_and_sheet
