@@ -1,0 +1,146 @@
+#!/usr/bin/env bash
+# edpipe: build one lesson into a finished video (revision sheet and contact sheets on request).
+# Usage: build_video.sh lessons/<lesson>.py [-ql|-qm|-qh|-qk] [--check] [--all] [--sheet] [--pages]
+#   --check  run every gate without drawing a single frame (seconds, not minutes). Do this first.
+#   --all    render every section again. Without it only sections whose code changed are rendered.
+#   --sheet  also write videos/<lesson>_revision.pdf.   --pages  also write contact sheets for a review.
+#   Section scenes must be named S01_..., S02_... (viewing order). Only those are rendered and joined.
+#   Output: videos/<lesson>.mp4
+set -euo pipefail
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+. "$here/_env.sh"
+py="$EDPIPE_PY"
+usage="usage: build_video.sh lessons/<lesson>.py [-ql|-qm|-qh|-qk] [--check] [--all] [--sheet] [--pages]"
+[ $# -ge 1 ] && [ -f "$1" ] || { echo "$usage"; exit 1; }
+[ -x "$py" ] || { echo "edpipe: run $here/setup.sh first (no Python at $py)"; exit 1; }
+f="$1"; shift
+q=""; check=0; all=0; sheet=0; pages=0
+for a in "$@"; do
+  case "$a" in
+    -ql|-qm|-qh|-qk) q="$a";;
+    --check) check=1;;
+    --all) all=1;;
+    --sheet) sheet=1;;
+    --pages) pages=1;;
+    *) echo "bad option $a"; echo "$usage"; exit 1;;
+  esac
+done
+lesson_dir="$(cd "$(dirname "$f")" && pwd)"; name="$(basename "$f" .py)"
+# Quality: the option wins, else the brief (lessons/<lesson>_brief.json), else 720p.
+[ -n "$q" ] || q="$(PYTHONPATH="$here" "$py" "$here/edpipe_brief.py" "$f")"
+out="${EDPIPE_OUT:-$(dirname "$lesson_dir")/videos}"; mkdir -p "$out"
+case "$q" in -ql) res=480p15;; -qm) res=720p30;; -qh) res=1080p60;; -qk) res=2160p60;; esac
+cd "$lesson_dir"
+
+# The sections are read from the file, so a renamed or deleted scene can never leak into the video.
+scenes="$(grep -oE '^class S[0-9]{2}_[A-Za-z0-9_]*' "$name.py" | sed 's/^class //' | sort || true)"
+[ -n "$scenes" ] || { echo "edpipe: no section scenes (class S01_..., S02_...) in $name.py"; exit 1; }
+dup="$(echo "$scenes" | cut -c1-3 | uniq -d | tr '\n' ' ')"
+[ -z "$dup" ] || { echo "edpipe: section numbers used twice: $dup"; exit 1; }
+
+export PYTHONPATH="$here:$lesson_dir${PYTHONPATH:+:$PYTHONPATH}"
+# Compiled bytecode is kept (outside the lesson folder): every section is its own Python process.
+unset PYTHONDONTWRITEBYTECODE
+export EDPIPE_HOME PYTHONPYCACHEPREFIX="${PYTHONPYCACHEPREFIX:-$EDPIPE_HOME/pycache}"
+log="$(mktemp)"; trap 'rm -f "$log"' EXIT
+gates="${name}_layout.txt"
+
+notes_and_sheet() {
+  # The revision PDF is written only on --sheet.
+  if [ "$sheet" = 1 ]; then
+    "$py" "$here/make_revision_sheet.py" "${name}_notes.json" "$out/${name}_revision.pdf" && echo "SHEET: $out/${name}_revision.pdf"
+  else
+    "$py" "$here/make_revision_sheet.py" "${name}_notes.json" - || true
+  fi
+}
+
+report_gates() {
+  if [ -s "$gates" ]; then
+    echo "GATES FAILED (each line is a defect; the video is a draft until this list is empty):"
+    cat "$gates"
+    exit 2
+  fi
+  echo "GATES: passed. Nothing cut off, over the section label or touching other text; no symbol shown before its define();"
+  echo "       no '=' on a rounded decimal; no long on-screen prose; every section within its time budget; few wipes."
+}
+
+if [ "$check" = 1 ]; then
+  # Every section runs with no frames drawn, all at the same time. Bubble placement, the frame
+  # guard and the teaching gates all run exactly as in a real render.
+  # shellcheck disable=SC2086
+  if ! "$py" "$here/render_sections.py" check "$name.py" - - - $scenes -- $scenes >"$log" 2>&1; then
+    # Every crashed section, then every gate defect from the sections that ran: one run, the whole list.
+    cat "$log"
+    if [ -s "$gates" ]; then echo "GATES FAILED as well:"; cat "$gates"; fi
+    echo "edpipe: check FAILED (fix every item above, then check again)"; exit 1
+  fi
+  notes_and_sheet
+  report_gates
+  echo "NEXT:  render with the same command without --check."
+  exit 0
+fi
+
+# Renderer: manim-turbo (parallel, frame-identical, shared caches) when installed, else render_sections.py.
+turbo=0
+if [ "${EDPIPE_TURBO:-1}" != 0 ] && "$py" -c "import manim_turbo" 2>/dev/null; then turbo=1; fi
+tq="${q#-q}"
+if [ "$turbo" = 1 ]; then clips="media/turbo/$name/$tq"; else clips="media/videos/$name/$res"; fi
+mkdir -p "$clips"
+# Which sections changed since they were last rendered at this quality? (edpipe's fingerprint also
+# covers the kit, the brief and the symbols earlier sections define, which a plain renderer can't see.)
+state="$clips/_hashes.txt"; touch "$state"
+new="$("$py" "$here/section_hashes.py" "$name.py" "$q")"
+todo=""
+for s in $scenes; do
+  h="$(echo "$new" | awk -v s="$s" '$1==s{print $2}')"
+  old="$(awk -v s="$s" '$1==s{print $2}' "$state")"
+  if [ "$all" = 1 ] || [ "$h" != "$old" ] || [ ! -f "$clips/$s.mp4" ] || [ ! -f "media/parts/$name/$s.json" ]; then
+    todo="$todo $s"
+  fi
+done
+if [ -n "$todo" ]; then
+  echo "RENDER:$todo"
+  # One process per section, all at once (render_sections.py). A section that succeeds is recorded
+  # at once, so after a failure only the failed sections render again.
+  echo "$new" > "$clips/_new_hashes.txt"
+  if [ "$turbo" = 1 ]; then
+    # manim-turbo's own speed-ups replace edpipe_fast's (same patches, applied once).
+    # shellcheck disable=SC2086
+    if ! EDPIPE_FAST=0 "$py" -m manim_turbo render "$name.py" $todo -q "$tq" --all -o "$clips/_changed.mp4" >"$log" 2>&1; then
+      tail -60 "$log"; echo "edpipe: render FAILED"; exit 1
+    fi
+    rm -f "$clips/_changed.mp4"
+    for s in $todo; do
+      awk -v s="$s" '$1!=s' "$state" > "$state.tmp"; mv "$state.tmp" "$state"
+      echo "$new" | awk -v s="$s" '$1==s' >> "$state"
+    done
+    # shellcheck disable=SC2086
+    "$py" "$here/render_sections.py" check "$name.py" - - - -- $scenes
+  else
+    # shellcheck disable=SC2086
+    if ! "$py" "$here/render_sections.py" render "$name.py" "$q" "$state" "$clips/_new_hashes.txt" $todo -- $scenes >"$log" 2>&1; then
+      tail -60 "$log"; echo "edpipe: render FAILED"; exit 1
+    fi
+  fi
+else
+  echo "RENDER: nothing changed, every section reused"
+  # shellcheck disable=SC2086
+  "$py" "$here/render_sections.py" check "$name.py" - - - -- $scenes
+fi
+
+# Join. The list sits next to the clips and names them relatively, which every ffmpeg build can read.
+: > "$clips/_join.txt"
+for s in $scenes; do
+  [ -f "$clips/$s.mp4" ] || { echo "edpipe: $s was not rendered"; exit 1; }
+  echo "file '$s.mp4'" >> "$clips/_join.txt"
+done
+ffmpeg -loglevel error -y -f concat -safe 0 -i "$clips/_join.txt" -c copy "$out/$name.mp4"
+# shellcheck disable=SC2086
+"$py" "$here/edpipe_post.py" "$name" "$out/$name.mp4" "$clips" $scenes
+echo "SECTIONS: $(echo $scenes)"
+echo "VIDEO: $out/$name.mp4"
+
+notes_and_sheet
+if [ "$pages" = 1 ]; then "$here/check_video.sh" "$out/$name.mp4"; fi
+report_gates
+echo "DONE.  Optional: --sheet adds a one-page revision PDF, --pages adds contact sheets for a review (references/review.md)."

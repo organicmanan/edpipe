@@ -1,0 +1,10 @@
+__pycache__/
+media/
+videos/
+*.pyc
+*_notes.json
+*_layout.txt
+.DS_Store
+*_voice.json
+*.srt
+*.ffmeta

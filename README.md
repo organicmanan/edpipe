@@ -1,0 +1,178 @@
+# edpipe
+
+**Give your AI agent a question sheet. Get back a narrated, exam-ready study video, drawn in
+[Manim](https://www.manim.community/) the way 3Blue1Brown and Khan Academy teach.**
+
+<p align="center">
+  <img src="docs/demo.gif" width="720" alt="edpipe lesson: the bag of balls becomes the list of pairs, the list becomes the product 3/5 × 2/4 = 6/20 = 3/10, with captions">
+</p>
+
+edpipe is a skill for AI coding agents (Claude Code, Codex, and any agent that reads
+`~/.agents/skills`). You say *"make me a video for questions 1 to 3 of this sheet"*; the agent asks
+four questions, solves every question in code, storyboards it, writes the Manim, checks it, looks at
+it, and renders it. Windows and macOS.
+
+- **The question on screen in 5 seconds.** No intro, no teaser, no analogy you didn't need.
+- **The actual problem, drawn.** The bag, the circuit, the field, the GPU; then the picture turns
+  into the working, with the question's own numbers before any symbol.
+- **Time goes where the difficulty is.** A lookup takes 30 seconds; a question with six new ideas
+  gets minutes of small visual steps. The build holds every section to that budget.
+- **Every number is computed, never typed:** a solution script with exact arithmetic and asserts.
+- **Narrated by a free, offline voice** (Kokoro), or text bubbles only. Your choice, per lesson.
+- **Renders fast** with [manim-turbo](https://github.com/organicmanan/manim-turbo): sections in
+  parallel, only what changed, frame-identical to stock Manim.
+
+## It asks before it writes
+
+| Question | Choices | What it changes |
+|---|---|---|
+| Final render | **720p** · 1080p | output quality |
+| Pace | ultra-beginner · **beginner** · medium · fast | reading time, voice speed, pauses, time budget |
+| Narration | **on**: voice + captions · off: text bubbles only | audio, captions, bubbles |
+| Starting point | free text: *"I know Ohm's law, never seen a BJT"* | where section 1 starts, what is never explained |
+| Goal (optional) | *"exam 12 Dec, must solve Q1–Q6"* | which questions, how deep |
+
+The answers become `lessons/<id>_brief.json`. One lesson source renders every way: change the
+brief and the build re-renders.
+
+## Anything quantitative, in plain Manim
+
+<p align="center">
+  <img src="docs/patterns.png" width="960" alt="Six example scenes: BJT common-emitter amplifier, inverting op-amp, diode load line, RC phasors, Gauss's law field lines, GPU matrix multiply">
+</p>
+
+BJT and MOSFET amplifiers, op-amps, diodes, AC phasors, electric fields and Gauss's law, how a GPU
+multiplies matrices, probability, statistics. There is no component library on purpose: the agent
+draws each problem in raw Manim, driven by numbers from the solution script, starting from the
+annotated examples above (`examples/`).
+
+## Fast
+
+Lessons render through [manim-turbo](https://github.com/organicmanan/manim-turbo) (MIT), which
+renders scenes in parallel, re-renders only what changed, and caches LaTeX, text and geometry,
+with every frame identical to stock Manim. Measured on its benchmark (8 scenes, 720p30, every frame
+compared by MD5):
+
+| Machine | First render | Re-render everything | Nothing changed | One line changed | Frames identical |
+|---|---:|---:|---:|---:|---:|
+| Apple M1, 8 GB (macOS) | 13.1 → 8.1 s **1.6×** | 11.1 → 6.9 s **1.6×** | 6.9 → 0.06 s **116×** | 7.2 → 1.6 s **4.5×** | 2,523 / 2,523 |
+| Intel i5-12500H laptop (Windows 11) | 32.1 → 19.4 s **1.7×** | 24.8 → 13.1 s **1.9×** | 12.3 → 0.24 s **51×** | 19.7 → 3.9 s **5.1×** | 2,523 / 2,523 |
+| GitHub `windows-latest` (x64) | 26.2 → 16.4 s **1.6×** | 20.4 → 11.9 s **1.7×** | 9.8 → 0.1 s **141×** | 10.1 → 1.9 s **5.3×** | 2,523 / 2,523 |
+| GitHub `windows-11-arm` | 54.8 → 30.0 s **1.8×** | 47.5 → 25.3 s **1.9×** | 26.3 → 0.2 s **132×** | 27.1 → 4.7 s **5.7×** | 2,523 / 2,523 |
+| GitHub `macos-15-intel` | 36.9 → 19.2 s **1.9×** | 30.8 → 16.5 s **1.9×** | 20.1 → 0.1 s **155×** | 20.5 → 3.4 s **6.1×** | 2,523 / 2,523 |
+| GitHub `macos-15` (M1, 3 vCPU) | 21.7 → 16.1 s **1.4×** | 22.2 → 14.1 s **1.6×** | 9.7 → 0.1 s **89×** | 8.4 → 1.8 s **4.6×** | 2,523 / 2,523 |
+
+Stock Manim → manim-turbo. Full method and more numbers:
+[manim-turbo benchmarks](https://github.com/organicmanan/manim-turbo#benchmarks).
+
+For a whole edpipe lesson (the 2 min 10 s narrated example above, 3 sections, on the Windows laptop):
+the dry run with every check takes **~18 s**, the 720p render with voice **40 s**, a rebuild with
+nothing changed **1.5 s**.
+
+## What the build catches
+
+`build_video.sh --check` runs every lesson section without drawing a frame and lists each defect a
+machine can see, so the agent fixes it before rendering:
+
+- anything cut off by the frame, covering the section label, or in the caption strip
+- two pieces of text touching; a bubble covering a drawing
+- a Greek letter or sign on screen before it is explained; `=` in front of a rounded decimal
+- a bubble over 12 words, a spoken line over 25, on-screen prose over 15
+- a section that runs outside its time budget, or wipes the screen more than twice
+
+Then the agent looks: it pulls the settled frame of every beat and a fresh sub-agent reviews them
+against a rubric, section by section (`references/review.md`).
+
+## Install
+
+### Let your agent do it
+
+Paste this into Claude Code, Codex or any agent with a terminal:
+
+```text
+Install the edpipe skill and learn it. Repo: https://github.com/organicmanan/edpipe
+Follow AGENT_INSTALL.md in that repo exactly: run the installer with --setup,
+install whatever setup.sh --check reports missing (ask me before anything needs admin rights),
+build the bundled two_red_balls example as a test, then read SKILL.md and tell me in five lines
+how you will make my next video.
+```
+
+The agent follows [`AGENT_INSTALL.md`](AGENT_INSTALL.md) and ends ready to use the skill.
+
+### Or yourself
+
+macOS, Linux, or Windows in **Git Bash**:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/organicmanan/edpipe/main/install.sh | bash -s -- --setup
+```
+
+This clones the skill to `~/.edpipe/skill`, links it into `~/.claude/skills`, `~/.codex/skills`
+and `~/.agents/skills`, and installs the toolchain into `~/.edpipe/venv`: Manim 0.22.1, manim-turbo,
+scipy, sympy and the offline voice (Kokoro, ~120 MB downloaded once). On macOS, Homebrew installs
+LaTeX, ffmpeg, cairo and pango. On Windows, install these first:
+
+```powershell
+winget install Gyan.FFmpeg
+```
+```powershell
+winget install MiKTeX.MiKTeX
+```
+```powershell
+winget install Python.Python.3.12
+```
+
+Windows ARM64: use x64 Python (Manim has no ARM64 Windows builds; it runs under emulation).
+On Windows read every `~` on this page as `$USERPROFILE`. Check the toolchain any time:
+
+```bash
+~/.edpipe/skill/scripts/setup.sh --check
+```
+
+Update: re-run the install command. Uninstall: the same command with `--uninstall`.
+
+## Use
+
+Ask your agent:
+
+> Make an edpipe video for question 3 on page 2 of tutorial7.pdf.
+
+It asks the four questions, then writes `lessons/<id>_brief.json`, `lessons/<id>_solution.py` and
+`lessons/<id>.py`, and builds:
+
+```bash
+~/.edpipe/skill/scripts/build_video.sh lessons/<id>.py --check   # every check, no rendering
+~/.edpipe/skill/scripts/build_video.sh lessons/<id>.py           # at the brief's quality; -ql for a draft
+```
+
+Output in `videos/`: `<id>.mp4` with one chapter per question, and `<id>.srt` when narrated.
+`--sheet` adds a one-page revision PDF.
+
+Try the bundled lesson:
+
+```bash
+mkdir -p demo/lessons && cp ~/.edpipe/skill/examples/two_red_balls*.py demo/lessons/
+~/.edpipe/skill/scripts/build_video.sh demo/lessons/two_red_balls.py -ql
+```
+
+## Inside
+
+| Path | What |
+|---|---|
+| `SKILL.md` | The agent's instructions: the questions, the workflow, the rules |
+| `AGENT_INSTALL.md` | Step-by-step install and self-test for an agent |
+| `references/manim.md` | Teaching style (§0), tested Manim 0.22.1 notes, pitfalls, checklist |
+| `references/storyboard.md`, `review.md`, `benchmark.md` | Storyboard format, the look-and-fix loop, the blind exam test |
+| `scripts/build_video.sh` | The only build command: `--check`, render, join, chapters, captions |
+| `scripts/edpipe_kit.py` | `LessonScene`: the checks, `voice`, bubbles, captions, helpers |
+| `scripts/edpipe_brief.py` | The brief's format and the pace profiles |
+| `scripts/edpipe_voice.py` | Offline narration (Kokoro), cached per line |
+| `scripts/edpipe_post.py`, `frames.py` | Chapters and `.srt`; settled frames for the review |
+| `scripts/render_sections.py`, `edpipe_fast.py` | Dry run, and the renderer used when manim-turbo is missing |
+| `scripts/setup.sh`, `install.sh` | Toolchain and skill install |
+| `examples/` | `two_red_balls` (a whole lesson) and the circuit, field and GPU patterns |
+| `bench/` | Practice variants and scoring for the blind benchmark |
+
+## License
+
+MIT
