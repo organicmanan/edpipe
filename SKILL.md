@@ -59,16 +59,22 @@ question that introduces six ideas gets several minutes of small visual steps.
    lengths, captions, budgets; it also starts the narration's synthesis in the background) and fix
    what it lists. Then **one** fresh sub-agent critiques the whole file (brief in
    `references/storyboard.md`); fix its BLOCKERs; only a section with 3+ BLOCKERs gets one more look.
+   Run `--script` once more after the fixes: it also numbers every beat (`pass  # @12`).
 5. **Fill in the animations** under the same lines: read the two nearest examples in `examples/`,
-   then replace each `pass` with what its `# SHOW:` says, in raw Manim plus helpers you write for
-   this video. Import every number from the solution script. Use the frame helpers for the question
-   band and the working (`ask`, `area`, `fit`, `column`, `references/manim.md` §0d); the picture
+   then write what each `# SHOW:` says, in raw Manim plus helpers you write for this video, by beat
+   number: write only the new code, `#@ 12` on its own line above each block (`#@ 12 after`,
+   `#@ top` for helpers), to `lessons/<id>_fill.py` and run `build_video.sh lessons/<id>.py --fill
+   lessons/<id>_fill.py --check` (`references/storyboard.md`). Never retype the skeleton. One fill
+   file for the whole lesson or one per section both work. After the fill, fix what the gates list
+   in the lesson itself with the Edit tool and run a plain `--check`.
+   Import every number from the solution script. Use the frame helpers for the question band and the
+   working (`ask`, `area`, `fit`, `column`, `references/manim.md` §0d); the picture
    itself is your own code. Narration on: each line is spoken and captioned in the bottom strip.
    Narration off: the same words as a bubble beside `target` (or in the bottom strip without one),
    held for its reading time. Keep content above y = -2.85: the strip is reserved in both modes.
-   Write each section in one go; change the lesson with the Edit tool, never with sed, a heredoc or a
-   Python replace typed into the shell: a backslash in LaTeX (`\frac`, `\times`, `\tfrac`) turns
-   into a control character there.
+   Write each section's blocks in one go; write the fill file and change the lesson with the Write and Edit
+   tools, never with sed, a heredoc or a Python replace typed into the shell: a backslash in LaTeX
+   (`\frac`, `\times`, `\tfrac`) turns into a control character there.
 6. **Dry run until the gates pass:** `bash <skill>/scripts/build_video.sh lessons/<id>.py --check`.
    Every section runs at once, about 10-40 s each, and the run prints the time per section. Each
    gate line names the lesson line it fired at and says where both objects are and how far to move
@@ -132,8 +138,9 @@ removed or faded out; a section with `NEW` that never calls `wrong`, `check` and
 camera without `CAMERA_REASON`. Apart from those three calls, no gate requires a teaching device. A render error is exit code 1.
 
 ## Files (`<skill>` = this folder)
-- `scripts/build_video.sh lessons/<id>.py [-ql|-qm|-qh|-qk] [--script|--check] [--all] [--sheet] [--pages]`:
-  the only build command. The flag overrides the brief's quality (`-ql` for drafts).
+- `scripts/build_video.sh lessons/<id>.py [-ql|-qm|-qh|-qk] [--fill <file>] [--script|--check] [--all] [--sheet] [--pages]`:
+  the only build command. The flag overrides the brief's quality (`-ql` for drafts). `--fill`:
+  `scripts/edpipe_fill.py`.
 - `scripts/edpipe_brief.py`: the brief's format, the pace profiles, quality flags.
 - `scripts/edpipe_post.py`: chapters and the `.srt`, after the join.
 - `scripts/edpipe_kit.py`: `LessonScene` (gates, bubbles, voice, `question`), the frame (`ask`,

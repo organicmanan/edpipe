@@ -946,7 +946,9 @@ class LessonScene(VoiceMixin, Scene):
         if mistake:
             self.note("mistake", mistake)
         cross = Cross(mob, stroke_color=CROSS, stroke_width=5, scale_factor=1.05)
-        mob.edpipe_cross = cross
+        # On every part as well: wrong(VGroup(a, b)) then a.edpipe_cross must find it.
+        for part in mob.get_family():
+            part.edpipe_cross = cross
         return AnimationGroup(mob.animate.set_opacity(0.35), Create(cross), **kw)
 
     def check(self, mob, direction=RIGHT, **kw):
@@ -954,7 +956,8 @@ class LessonScene(VoiceMixin, Scene):
         Put the answer back on the picture first (carry it there), then tick. Returns the animation."""
         self._used.add("check")
         tick = MathTex(r"\checkmark", color=ANSWER, font_size=44).next_to(mob, direction, buff=0.15)
-        mob.edpipe_tick = tick
+        for part in mob.get_family():
+            part.edpipe_tick = tick
         return Write(tick, **kw)
 
     def hold(self, seconds=None):
@@ -1005,7 +1008,9 @@ class LessonScene(VoiceMixin, Scene):
         """Fade out the board. The question stays (the goal stays on screen) unless everything=True."""
         self._wipes += 1
         keep = list(keep) + ([self.header] if self.header else [])
-        kept = {id(k) for k in keep}
+        # Everything inside a kept item is kept too: VGroup(chart, label) made just for this call is
+        # not on the scene itself, but its parts are.
+        kept = {id(f) for k in keep for f in (k.get_family() if hasattr(k, "get_family") else [k])}
         # A kept item that sits inside a group on the scene (FadeIn(a, b) or LaggedStart(...) can add
         # one) would fade with its group: open such groups (no points of their own) so it stays.
         opened = True

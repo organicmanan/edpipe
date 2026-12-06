@@ -7,8 +7,9 @@ sub-agent critiques it, you fix it, and only then do you write the animations.
 
 The storyboard is **the first draft of the lesson file itself**, not a separate document: the
 spoken lines are already the `self.voice(...)` calls, each beat's picture is a `# SHOW:` comment
-above its line, and the animations are filled in later under the same lines. Nothing is written
-twice, and what the critic reads is what the viewer will hear.
+above its line, and the animations are filled in later under the same lines, by beat number
+(`--fill`), so the skeleton is never typed again and what the critic reads is what the viewer
+will hear.
 
 A **beat** is one change the viewer has to take in: one thing appears, moves, or changes colour,
 with one spoken line. If you need "and" to describe what changes, it is two beats.
@@ -234,9 +235,28 @@ happen with this chain's numbers; the tempting wrong class fails on the picture;
 checked by a run of the chain and held; each class keeps its colour into the answer, and emphasis
 is a box, never a colour; the two new concepts get most of the beats.
 
-When the critique is done, write the animations under the same lines: replace each `pass` with
-the `play` calls that do what its `# SHOW:` says (keep the comment). Do not rewrite the lines
-unless a gate or the critique asks for it.
+`--script` numbers every empty beat on its `pass` line (`pass  # @12`). When the critique is done,
+fill in the animations by number, without retyping the skeleton: write only the new code to a fill
+file, one block per beat, and put it in place with `build_video.sh lessons/<id>.py --fill <file>
+--check`:
+
+```python
+#@ top
+def wire(a, b):                 # helpers for this video, put before the first section
+    return Line(a, b, stroke_width=3)
+#@ 12
+z0 = MathTex(r"75\,\Omega", font_size=26).next_to(wires, DOWN)
+self.play(FadeIn(z0))           # plays while beat 12's line is spoken
+#@ 12 after
+self.hold()                     # after beat 12's with-block
+```
+
+Code at column 0; it is indented to fit. A marker is a line of its own, exactly `#@ 12`, `#@ 12
+after` or `#@ top` (anything close to one is refused, never taken as code). Nothing is written
+unless every block fits and the lesson still parses; a filled beat keeps its `# @12`. Run
+`--script` after the critique's fixes so new beats get numbers. A beat with nothing new to show (a line that only
+continues the one before) stays `pass`. Fixes after that are small Edit-tool changes in the lesson.
+Do not rewrite the lines unless a gate or the critique asks for it.
 
 ## The critique (one fresh sub-agent, one round, before the animations)
 

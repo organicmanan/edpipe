@@ -78,7 +78,7 @@ the dry run with every check takes **~18 s**, the 720p render with voice **40 s*
 nothing changed **1.5 s**.
 
 Most of the time is the agent writing, not the computer rendering, so that is where edpipe saves
-it: the storyboard is the first draft of the lesson file (nothing is written twice), it gets one
+it: the storyboard is the first draft of the lesson file rather than a separate document, it gets one
 focused critique instead of rounds that never converge, and the kit lays out the question band and
 the working. Measured on Tutorial 7 Q4 (transmission lines, Smith chart; Opus agents, the
 i5-12500H laptop, from the sheet to every gate passed):
@@ -89,7 +89,11 @@ i5-12500H laptop, from the sheet to every gate passed):
 | 1.3.0, two fresh runs | 3.1 / 4.9 min | 3.6 / 3.6 min | 2.8 / 4.8 min | 13.5 / 12.4 min | **23.0 / 25.6 min** |
 
 Two blind reviewers scored the 1.3.0 videos against the 1.2.0 one on the review rubric and found no
-loss: no wrong numbers in any of them, and they disagreed on which was best.
+loss: no wrong numbers in any of them, and they disagreed on which was best. These runs were
+measured before the gate for lines running through labels was added; fixing what that gate lists
+adds time that has not been measured yet. In 1.3.1 the agent no longer retypes the skeleton to add
+the animations: in one run of four agents at once, the sheet to every gate passed took 22.4 and
+22.2 min with that change and 24.2 and 28.1 min without (gate included), a gain within noise.
 
 ## What the build catches
 
@@ -107,7 +111,9 @@ machine can see, so the agent fixes it before rendering:
   answer on the picture and holding on the result
 
 Each gate line names the lesson line it fired at. Before any animation exists, `--script` checks
-the storyboard (the spoken lines, captions and each section's time budget) in seconds.
+the storyboard (the spoken lines, captions and each section's time budget) in seconds, and numbers
+its beats; the agent then writes only the animation code, by beat number, and `--fill` puts it in
+place, so the skeleton is never typed twice.
 
 Then the agent looks: it pulls the settled frame of every beat and a fresh sub-agent reviews them
 against a rubric, section by section (`references/review.md`).
@@ -171,6 +177,7 @@ It asks the four questions, then writes `lessons/<id>_brief.json`, `lessons/<id>
 
 ```bash
 ~/.edpipe/skill/scripts/build_video.sh lessons/<id>.py --script  # the storyboard: lines, captions, budgets
+~/.edpipe/skill/scripts/build_video.sh lessons/<id>.py --fill <file> --check  # animations in by beat number, then every check
 ~/.edpipe/skill/scripts/build_video.sh lessons/<id>.py --check   # every check, no rendering
 ~/.edpipe/skill/scripts/build_video.sh lessons/<id>.py           # at the brief's quality; -ql for a draft
 ```
@@ -191,7 +198,7 @@ Agents hear about new versions on their own: the build and `setup.sh --check` pr
 a newer edpipe is out, and manim-turbo does the same for itself:
 
 ```
-UPDATE: edpipe 1.3.0 is available (installed 1.2.0). What changed: <CHANGELOG.md link>. Update: <install command>
+UPDATE: edpipe 1.3.1 is available (installed 1.3.0). What changed: <CHANGELOG.md link>. Update: <install command>
 ```
 
 `SKILL.md` tells the agent to pass it on once, with what changed, and to ask before updating.
@@ -207,7 +214,8 @@ Changes: [`CHANGELOG.md`](CHANGELOG.md).
 | `AGENT_INSTALL.md` | Step-by-step install and self-test for an agent |
 | `references/manim.md` | Teaching style (§0), tested Manim 0.22.1 notes, pitfalls, checklist |
 | `references/storyboard.md`, `review.md`, `benchmark.md` | Storyboard format, the look-and-fix loop, the blind exam test |
-| `scripts/build_video.sh` | The only build command: `--script`, `--check`, render, join, chapters, captions |
+| `scripts/build_video.sh` | The only build command: `--script`, `--fill`, `--check`, render, join, chapters, captions |
+| `scripts/edpipe_fill.py` | Puts the animation blocks into the skeleton's numbered beats |
 | `scripts/edpipe_kit.py` | `LessonScene`: the checks, `voice`, bubbles, captions, the frame (`ask`, `area`, `column`), helpers |
 | `scripts/edpipe_brief.py` | The brief's format and the pace profiles |
 | `scripts/edpipe_voice.py` | Offline narration (Kokoro), cached per line |

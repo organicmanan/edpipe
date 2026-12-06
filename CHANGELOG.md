@@ -3,14 +3,38 @@
 Newest first. Each entry says what changed, whether you need to do anything, and whether lessons
 you already made still build. Written to be read by people and by AI agents relaying an update.
 
+## 1.3.1
+- **The skeleton is never typed twice.** `--script` numbers every beat (`pass  # @12`); the agent
+  writes only the animation code, `#@ 12` above each block (`#@ 12 after`, `#@ top` for helpers),
+  and `build_video.sh lessons/<id>.py --fill <file> --check` puts it in place
+  (`scripts/edpipe_fill.py`). Nothing is written unless every block fits and the lesson still
+  parses; a near-miss marker, an unknown or already-filled beat, or a block run twice is refused.
+  Before this, the agent retyped whole sections of the skeleton to add the animations: about half
+  of everything it typed.
+- **Time: about 2-4 min less per hardest question, within noise.** One run of four agents on
+  Tutorial 7 Q4, all at once: sheet to first gates passed took 22.4 and 22.2 min with the fill
+  step, 24.2 and 28.1 min without; the animation phase 13.2 / 11.5 against 12.2 / 16.0 min. No
+  visible loss in the lessons (same exact answers, every teaching call, one critique round each).
+- **Fix: `clear_screen(keep=[...])` keeps every part of a kept group.** A chart built part by part
+  and kept as `VGroup(...)` made for the call was erased with no gate firing (it happened unnoticed
+  in two of the four test runs).
+- **Fix: `wrong(group)` / `check(group)`:** the cross and the tick can be read from any part of the
+  group (`part.edpipe_cross`), instead of crashing.
+- 1.3.0's notes no longer say "nothing is written twice" (it was not true until now), and its
+  timings are marked as taken before the crossed-label gate.
+- **Action needed:** re-run the install command. Lessons made with 1.3.0 build unchanged;
+  `--script` adds a `# @N` comment to each still-empty beat.
+
 ## 1.3.0
 - **About a third less time per question, measured on the hardest sheet we have** (Tutorial 7,
   transmission lines, Q4, from the sheet to every gate passed): 35.2 min before, 23.0 and 25.6 min
-  in two fresh runs. Two blind judges scored the videos against the 1.2.0 one and found no loss
-  (they disagreed on which was best; none had a wrong number).
+  in two fresh runs, measured before the crossed-label gate below was added. Two blind judges
+  scored the videos against the 1.2.0 one and found no loss (they disagreed on which was best;
+  none had a wrong number).
 - **The storyboard is the first draft of the lesson file**, not a separate document: the spoken
   lines are already the `self.voice(...)` calls, each beat a `# SHOW:` comment above its line;
-  the animations are filled in under the same lines. Nothing is written twice.
+  the animations are filled in under the same lines. (The agent still retypes much of a section
+  when it fills in the animations.)
 - **One critique round, on what only a reader can judge** (an idea used before it is taught, a step
   with no reason, a number with no origin, a weak wrong move, where a beginner gets lost), at most
   6 items per section, BLOCKER or POLISH, with replacement lines. A section with 3+ BLOCKERs gets

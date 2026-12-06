@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
 # edpipe: build one lesson into a finished video (revision sheet and contact sheets on request).
-# Usage: build_video.sh lessons/<lesson>.py [-ql|-qm|-qh|-qk] [--script|--check] [--all] [--sheet] [--pages]
+# Usage: build_video.sh lessons/<lesson>.py [-ql|-qm|-qh|-qk] [--fill <file>] [--script|--check] [--all] [--sheet] [--pages]
 #   --script check the storyboard skeleton (spoken lines and NEW, no animations yet): line lengths,
-#            captions, unspeakable text and each section's time budget. Seconds.
+#            captions, unspeakable text and each section's time budget. Seconds. It also numbers
+#            every empty beat (`pass  # @12`).
+#   --fill   put the animation blocks of <file> (`#@ 12` above each block) into their beats
+#            (scripts/edpipe_fill.py); nothing is written unless every block fits. Use it with
+#            --check (fill, then every gate); on its own it only fills.
 #   --check  run every gate without drawing a single frame (seconds, not minutes). Do this first.
 #   Both start the narration's synthesis in the background, so the render finds it ready.
 #   --all    render every section again. Without it only sections whose code changed are rendered.
@@ -13,13 +17,15 @@ set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/_env.sh"
 py="$EDPIPE_PY"
-usage="usage: build_video.sh lessons/<lesson>.py [-ql|-qm|-qh|-qk] [--script|--check] [--all] [--sheet] [--pages]"
+usage="usage: build_video.sh lessons/<lesson>.py [-ql|-qm|-qh|-qk] [--fill <file>] [--script|--check] [--all] [--sheet] [--pages]"
 [ $# -ge 1 ] && [ -f "$1" ] || { echo "$usage"; exit 1; }
 [ -x "$py" ] || { echo "edpipe: run $here/setup.sh first (no Python at $py)"; exit 1; }
 f="$1"; shift
-q=""; check=0; script=0; all=0; sheet=0; pages=0
-for a in "$@"; do
+q=""; check=0; script=0; all=0; sheet=0; pages=0; fillf=""
+while [ $# -gt 0 ]; do
+  a="$1"; shift
   case "$a" in
+    --fill) [ $# -ge 1 ] || { echo "--fill needs a file"; exit 1; }; fillf="$1"; shift;;
     -ql|-qm|-qh|-qk) q="$a";;
     --check) check=1;;
     --script) check=1; script=1;;
@@ -29,6 +35,12 @@ for a in "$@"; do
     *) echo "bad option $a"; echo "$usage"; exit 1;;
   esac
 done
+# Fill the beats before anything reads the lesson (the fill file's path is taken from here).
+if [ -n "$fillf" ]; then
+  [ -f "$fillf" ] || { echo "edpipe: no fill file $fillf"; exit 1; }
+  "$py" "$here/edpipe_fill.py" "$f" "$fillf" || exit 2
+  [ "$check" = 1 ] || { echo "edpipe: filled only; run --check next."; exit 0; }
+fi
 lesson_dir="$(cd "$(dirname "$f")" && pwd)"; name="$(basename "$f" .py)"
 # Quality: the option wins, else the brief (lessons/<lesson>_brief.json), else 720p.
 [ -n "$q" ] || q="$(PYTHONPATH="$here" "$py" "$here/edpipe_brief.py" "$f")"
@@ -82,7 +94,7 @@ warm_voice() {
 if [ "$check" = 1 ]; then
   # --script: the skeleton has spoken lines but no animations yet; the gates that need a picture
   # (wrong/check/hold, the question on screen) wait for --check.
-  if [ "$script" = 1 ]; then export EDPIPE_SCRIPT=1; fi
+  if [ "$script" = 1 ]; then export EDPIPE_SCRIPT=1; "$py" "$here/edpipe_fill.py" --ids "$name.py" || exit 2; fi
   # Every section runs with no frames drawn, all at the same time. Bubble placement, the frame
   # guard and the teaching gates all run exactly as in a real render.
   # shellcheck disable=SC2086
