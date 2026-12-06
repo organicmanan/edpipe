@@ -113,8 +113,9 @@ class S02_Chance(LessonScene):
   `--check` runs every gate with no frames drawn. Otherwise it renders the changed `S01_...` scenes
   in parallel, joins them into `videos/<id>.mp4`, and stops with `GATES FAILED` (exit code 2) for
   anything past the frame edge or over the section label, a Greek letter or sign shown before its
-  `define`, `=` in front of a decimal with 4+ places, a bubble over 25 words, or a missing rule,
-  method, answer, cue or trap. `--sheet` adds `videos/<id>_revision.pdf`; `--pages` adds contact
+  `define`, `=` in front of a decimal with 4+ places, a bubble over 12 words, a voice line over 25,
+  on-screen prose over 15, a bubble covering anything, anything in the caption strip, a section
+  outside its time budget, or more than 2 screen wipes. `--sheet` adds `videos/<id>_revision.pdf`; `--pages` adds contact
   sheets. Set `EDPIPE_OUT` to change the output folder.
 - Frames caught in the middle of a transform look ghosted. That is normal. Judge the settled frames.
 
@@ -385,7 +386,7 @@ pick shades that cannot be confused with the five above where it matters.
   everything else out of the top 0.8 units of the frame.
 - Pace: about 1 s `wait` after each new object so it can be seen before the next thing happens.
   Keep any single `play` under 3 s unless it is a slow sweep.
-- One idea per screen (`clear_screen`).
+- Transform, don't wipe: earlier working stays on the board, dimmed. At most 2 `clear_screen` per section.
 
 ---
 
@@ -458,13 +459,13 @@ overlapping label or a clipped equation is a failure. Nothing is delivered until
    names the section, the time and the object.
 4. **Teaching:** go through the lesson file section by section and check:
    - [ ] every Greek letter, sign and technical word is introduced with `define` at its first use
-   - [ ] the video follows the shape: picture, dictionary, recipe(s), every question, traps, recap
-   - [ ] one picture carries the whole video, and the rule is shown to be true through it
-   - [ ] no step is skipped; every `steps` reason names the recipe step it uses
+   - [ ] each section opens on its question within 5 s, with no teaser or intro
+   - [ ] the actual problem is drawn (the circuit, the field, the data), not an analogy for it
+   - [ ] the picture turns into the working; numbers come before symbols
+   - [ ] the time matches the difficulty: routine steps fast, the new idea in small steps (`NEW`)
    - [ ] every question on the sheet is solved and boxed, with a `note("answer", ...)`
-   - [ ] every recipe has a `remember` box and the last section calls `recap()`
+   - [ ] every explanation is a `voice()` line of one thought (25 words at most)
    - [ ] every TeX string is raw (`r"..."`/`rf"..."`), so no `\t`, `\f` or `\a` became a control character
-   - [ ] no voiceover, captions, intro, "your turn", practice set or extra variations
 5. **Frames (when the user wants a visual check, or `references/review.md` runs):** build with
    `--pages` and read every contact-sheet page (`videos/<id>_check_NNN.png`, one frame per
    second, repeated frames dropped, time printed under each) and `videos/<id>_last.png`. Check:

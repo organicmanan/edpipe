@@ -64,4 +64,6 @@ with "make an edpipe video for ...". Tell them to restart the agent if the skill
 in its skill list.
 
 ## Updating later
-Re-run the command in step 4; it pulls the latest version. `setup.sh --check` confirms the toolchain.
+When a command prints a line starting with `UPDATE:`, follow `SKILL.md` → Updates: tell the user
+what changed (from `CHANGELOG.md`) and ask; on yes, re-run the command in step 4 (it updates the
+skill and the manim-turbo it pins), then `setup.sh --check`.

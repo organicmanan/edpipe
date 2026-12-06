@@ -42,6 +42,8 @@ export PYTHONPATH="$here:$lesson_dir${PYTHONPATH:+:$PYTHONPATH}"
 # Compiled bytecode is kept (outside the lesson folder): every section is its own Python process.
 unset PYTHONDONTWRITEBYTECODE
 export EDPIPE_HOME PYTHONPYCACHEPREFIX="${PYTHONPYCACHEPREFIX:-$EDPIPE_HOME/pycache}"
+# A newer edpipe? One "UPDATE:" line (checked at most daily, 2 s timeout, silent if offline).
+"$py" "$here/edpipe_update.py" || true
 log="$(mktemp)"; trap 'rm -f "$log"' EXIT
 gates="${name}_layout.txt"
 

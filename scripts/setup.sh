@@ -18,6 +18,7 @@ check() {
   if [ -x "$EDPIPE_PY" ] && "$EDPIPE_PY" -m manim_turbo --version; then :; else
     echo "missing: manim-turbo (the build falls back to the slower render_sections.py)"; ok=0
   fi
+  "${EDPIPE_PY:-python3}" "$here/edpipe_update.py" --now 2>/dev/null || true
   if [ $ok = 1 ]; then echo "edpipe: toolchain OK"; else echo "edpipe: toolchain incomplete"; return 1; fi
 }
 if [ "${1:-}" = "--check" ]; then check; exit $?; fi
@@ -67,6 +68,6 @@ pip_install "manim>=0.22.1,<0.23" scipy sympy
 pip_install "kokoro-onnx>=0.6.1,<0.7"
 "$EDPIPE_PY" -W ignore "$here/edpipe_voice.py" --fetch >/dev/null
 # Renderer: manim-turbo (public, MIT): parallel, incremental, frame-identical to stock Manim.
-TURBO_REF="${EDPIPE_TURBO_REF:-v1.0.0}"
-pip_install "manim-turbo[ffmpeg] @ https://github.com/organicmanan/manim-turbo/archive/refs/tags/$TURBO_REF.zip"
+TURBO_REF="${EDPIPE_TURBO_REF:-v1.1.1}"
+pip_install --upgrade "manim-turbo[ffmpeg] @ https://github.com/organicmanan/manim-turbo/archive/refs/tags/$TURBO_REF.zip"
 check

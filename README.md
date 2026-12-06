@@ -155,6 +155,20 @@ mkdir -p demo/lessons && cp ~/.edpipe/skill/examples/two_red_balls*.py demo/less
 ~/.edpipe/skill/scripts/build_video.sh demo/lessons/two_red_balls.py -ql
 ```
 
+## Updates
+
+Agents hear about new versions on their own: the build and `setup.sh --check` print one line when
+a newer edpipe is out, and manim-turbo does the same for itself:
+
+```
+UPDATE: edpipe 1.2.0 is available (installed 1.1.0). What changed: <CHANGELOG.md link>. Update: <install command>
+```
+
+`SKILL.md` tells the agent to pass it on once, with what changed, and to ask before updating.
+The check reads one public file from GitHub at most once a day, with a 2 s timeout, and sends
+nothing else. Turn it off with `EDPIPE_NO_UPDATE_CHECK=1` (and `MANIM_TURBO_NO_UPDATE_CHECK=1`).
+Changes: [`CHANGELOG.md`](CHANGELOG.md).
+
 ## Inside
 
 | Path | What |
@@ -170,6 +184,7 @@ mkdir -p demo/lessons && cp ~/.edpipe/skill/examples/two_red_balls*.py demo/less
 | `scripts/edpipe_post.py`, `frames.py` | Chapters and `.srt`; settled frames for the review |
 | `scripts/render_sections.py`, `edpipe_fast.py` | Dry run, and the renderer used when manim-turbo is missing |
 | `scripts/setup.sh`, `install.sh` | Toolchain and skill install |
+| `scripts/edpipe_update.py`, `CHANGELOG.md` | Update notices; what changed in each version |
 | `examples/` | `two_red_balls` (a whole lesson) and the circuit, field and GPU patterns |
 | `bench/` | Practice variants and scoring for the blind benchmark |
 

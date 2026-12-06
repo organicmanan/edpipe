@@ -71,6 +71,13 @@ question that introduces six ideas gets several minutes of small visual steps.
 
 Several lessons? Start their builds at the same time; they share one machine-wide job limit.
 
+## Updates
+If any command (the build, `setup.sh --check`, manim-turbo) prints a line starting with `UPDATE:`,
+tell the user once per session, in two lines: the new version, what changed (read the linked
+`CHANGELOG.md`), and the update command from that line. Ask before running it; never update in the
+middle of a lesson. `python <skill>/scripts/edpipe_update.py --now` checks on demand. The edpipe
+update also brings the manim-turbo release it was tested with.
+
 ## Rules
 - **Draw the thing itself.** An everyday analogy only if the sheet uses one or a hard step truly
   needs it: shown once, mapped part by part, where it breaks said out loud, then dropped.
