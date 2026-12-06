@@ -45,9 +45,9 @@ score names the section of the video to fix.
 
 | Release | Sheet | Arm | Who | Study min | Score | Near / far | Why lines | Pass? |
 |---|---|---|---|---|---|---|---|---|
-| 3.0.0 | tut15 | video | not run | | | | | |
-| 3.0.0 | tut15 | text | not run | | | | | |
-| 3.0.0 | tut15 | control | not run | | | | | |
+| 1.0.0 | tut15 | video | not run | | | | | |
+| 1.0.0 | tut15 | text | not run | | | | | |
+| 1.0.0 | tut15 | control | not run | | | | | |
 
 Known before this benchmark existed: in real exam preparation the 3.0.0 videos lost to plain text
 (informal, not scored).

@@ -6,8 +6,8 @@ description: Turns a question sheet (or a single maths, statistics, physics, cir
 # edpipe: a question sheet → a narrated video that gets you exam-ready
 
 **The bar:** after one viewing, a beginner solves unseen variants of every question on the sheet,
-and it took no longer than studying a good written answer. That is measured, not assumed
-(`references/benchmark.md`). Study videos lose to a plain-text answer through teasers, forced
+and it took no longer than studying a good written answer. Check it with the blind exam test
+(`references/benchmark.md`) rather than assuming it. Study videos lose to a plain-text answer through teasers, forced
 analogies, silent walls of text and the same time for every question. Every rule below exists to
 prevent one of those.
 

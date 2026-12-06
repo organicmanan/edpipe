@@ -1,4 +1,4 @@
-# Tutorial 15 (Markov chains): unseen variants
+# Markov chains sheet (tut15): unseen variants
 
 Closed book. No answers are in this file. 12 questions, two per question of the sheet: **n** = near
 transfer (same shape, new numbers), **f** = far transfer (same skill, new structure). Note your
