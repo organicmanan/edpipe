@@ -6,4 +6,16 @@ case "$(uname -s)" in
   *) EDPIPE_OS=linux; _home="$HOME"; _bin=bin/python;;
 esac
 EDPIPE_HOME="${EDPIPE_HOME:-$_home/.edpipe}"
+# Prefer a full ffmpeg (with the drawtext filter) over a slim one: Homebrew's ffmpeg-full is
+# keg-only, and a fresh winget install of Gyan's build is not on PATH until a new terminal.
+for _ff in /opt/homebrew/opt/ffmpeg-full/bin /usr/local/opt/ffmpeg-full/bin; do
+  [ -x "$_ff/ffmpeg" ] && { PATH="$_ff:$PATH"; break; }
+done
+if [ "$EDPIPE_OS" = windows ] && [ -n "${LOCALAPPDATA:-}" ]; then
+  for _ff in "$(cygpath -u "$LOCALAPPDATA")"/Microsoft/WinGet/Packages/Gyan.FFmpeg*/ffmpeg-*/bin; do
+    [ -x "$_ff/ffmpeg.exe" ] && { case ":$PATH:" in *":$_ff:"*) ;; *) PATH="$_ff:$PATH";; esac; break; }
+  done
+fi
+export PATH
+unset _ff
 EDPIPE_PY="${EDPIPE_PY:-$EDPIPE_HOME/venv/$_bin}"

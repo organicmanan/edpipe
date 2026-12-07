@@ -6,6 +6,7 @@
 # Each frame is stamped with its time in the video when this ffmpeg can draw text.
 # Also saves the final frame full size as <video>_last.png.
 set -euo pipefail
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/_env.sh"   # a full ffmpeg first on PATH, if installed
 [ $# -ge 1 ] && [ -f "$1" ] || { echo "usage: check_video.sh video.mp4 [seconds_between_frames]"; exit 1; }
 v=$1; step=${2:-1}
 base="${v%.mp4}"
@@ -20,16 +21,38 @@ for c in "$(command -v cygpath >/dev/null && cygpath -m "${WINDIR:-C:/Windows}")
          /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf /usr/share/fonts/dejavu/DejaVuSans.ttf; do
   if [ -f "$c" ]; then font="$(printf '%s' "$c" | sed 's/:/\\:/')"; break; fi   # the filter needs C\:/...
 done
-if [ -n "$font" ]; then
+why=""
+if ! ffmpeg -hide_banner -filters 2>/dev/null | grep -q ' drawtext '; then
+  why="this ffmpeg ($(command -v ffmpeg)) was built without the drawtext filter (no libfreetype)"
+elif [ -z "$font" ]; then
+  why="no font file found for drawtext"
+else
   # The time goes on a strip added under each frame, so it never hides part of the picture.
   stamp="scale=640:-2,pad=iw:ih+32:0:0:color=0x222222,drawtext=fontfile='$font':text='%{pts\:hms}':x=8:y=h-th-7:fontsize=22:fontcolor=white"
-  ffmpeg -loglevel error -y -i "$v" -vf "fps=1/$step,mpdecimate,$stamp,$tiles" -fps_mode vfr "${base}_check_%03d.png" 2>/dev/null || true
+  if ! err=$(ffmpeg -loglevel error -y -i "$v" -vf "fps=1/$step,mpdecimate,$stamp,$tiles" -fps_mode vfr "${base}_check_%03d.png" 2>&1); then
+    why="drawtext failed: $(printf '%s' "$err" | tail -n 2 | tr '\n' ' ')"
+    rm -f "${base}"_check_[0-9][0-9][0-9].png
+  fi
 fi
-if [ "$(pages)" = 0 ]; then
+if [ -n "$why" ]; then
   # No time stamps possible: keep every frame so position still tells the time.
+  echo "WARNING: no time stamps: $why"
   ffmpeg -loglevel error -y -i "$v" -vf "fps=1/$step,scale=640:-2,$tiles" -fps_mode vfr "${base}_check_%03d.png"
-  echo "(no time stamps: frame k on page p is at ((p-1)*9 + k-1) * ${step}s)"
+  echo "(frame k on page p is at ((p-1)*9 + k-1) * ${step}s)"
 fi
-ffmpeg -loglevel error -y -sseof -0.1 -i "$v" -frames:v 1 "${base}_last.png"
+# The last frame of the VIDEO stream. -sseof counts from the end of the file, which is the end of
+# the audio when the narration runs longer than the picture, and then finds no frame at all. So
+# seek from the video stream's own length, keep overwriting with each decoded frame, and check.
+rm -f "${base}_last.png"
+vdur=$(ffprobe -v error -select_streams v:0 -show_entries stream=duration -of csv=p=0 "$v" | tr -d '\r')
+case "$vdur" in ''|N/A) vdur=$dur;; esac
+from=$(awk -v d="$vdur" 'BEGIN { s = d - 1; if (s < 0) s = 0; printf "%.3f", s }')
+ffmpeg -loglevel error -y -ss "$from" -i "$v" -map 0:v:0 -update 1 "${base}_last.png"
+[ -s "${base}_last.png" ] || { echo "check_video: could not extract the last frame of $v" >&2; exit 1; }
+adur=$(ffprobe -v error -select_streams a:0 -show_entries stream=duration -of csv=p=0 "$v" | tr -d '\r')
+case "$adur" in ''|N/A) ;; *)
+  awk -v a="$adur" -v d="$vdur" 'BEGIN { exit !(a > d + 0.5) }' &&
+    echo "WARNING: the audio runs $(awk -v a="$adur" -v d="$vdur" 'BEGIN { printf "%.1f", a - d }')s past the last video frame";;
+esac
 echo "CHECK: $(pages) page(s) ${base}_check_001.png ...  (${dur}s, frame every ${step}s, 9 per page)"
 echo "LAST:  ${base}_last.png"

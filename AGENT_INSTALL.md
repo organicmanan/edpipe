@@ -19,9 +19,9 @@ Ask the user before anything that needs admin rights, a password, or a sign-in; 
 
 ## 3. System dependencies
 - **macOS:** Homebrew is required (`command -v brew`). If missing, give the user the command from
-  https://brew.sh and wait. `setup.sh` then installs cairo, pango, ffmpeg, Python and LaTeX itself.
-- **Windows:** check `ffmpeg -version`, `latex --version`, `py -3 --version`. Ask the user to install
-  what is missing, one command each, then reopen Git Bash:
+  https://brew.sh and wait. `setup.sh` then installs cairo, pango, ffmpeg (`ffmpeg-full`: the plain formula has no drawtext), Python and LaTeX itself.
+- **Windows:** check `ffmpeg -version`, `latex --version`, `py -3 --version`. `setup.sh` installs Gyan's ffmpeg
+  with winget itself when ffmpeg is missing or lacks drawtext. Ask the user to install what else is missing, one command each, then reopen Git Bash:
   `winget install Gyan.FFmpeg`, `winget install MiKTeX.MiKTeX`, `winget install Python.Python.3.12`.
   MiKTeX: let it install missing LaTeX packages on the fly (MiKTeX Console → Settings → "Always").
 - **Linux (Debian/Ubuntu):** `setup.sh` uses `sudo apt-get`; ask the user first.

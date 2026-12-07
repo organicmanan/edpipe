@@ -3,6 +3,18 @@
 Newest first. Each entry says what changed, whether you need to do anything, and whether lessons
 you already made still build. Written to be read by people and by AI agents relaying an update.
 
+## 2.0.1
+- **macOS: the full ffmpeg.** Homebrew's plain `ffmpeg` formula is now a slim build without the
+  `drawtext` filter. `setup.sh` installs `ffmpeg-full` instead and puts it first on PATH.
+  `setup.sh --check` now reports an ffmpeg without drawtext. **Already installed on a Mac?** Run
+  `setup.sh` once (or `brew install ffmpeg-full`).
+- **Windows:** `setup.sh` installs Gyan's full ffmpeg with winget itself when ffmpeg is missing or
+  lacks drawtext, and finds it without reopening the terminal.
+- **`check_video.sh`:** says why frames have no time stamps instead of hiding the ffmpeg error, and
+  always saves the last frame: it read past the picture when the narration ran longer than the
+  video, and silently saved nothing. It now warns when the audio outlasts the video.
+- Nothing to change in your lessons.
+
 ## 2.0.0
 - **Tooling only.** The cram and long-road teaching rules are removed. The skill no longer has an
   arc, a storyboard, a hard-step recipe, `NEW`, `check`/`hold`/`wrong`, a critique agent, review

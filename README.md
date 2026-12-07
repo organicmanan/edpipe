@@ -57,7 +57,8 @@ curl -fsSL https://raw.githubusercontent.com/organicmanan/edpipe/main/install.sh
 This clones the skill to `~/.edpipe/skill`, links it into `~/.claude/skills`, `~/.codex/skills`
 and `~/.agents/skills`, and installs the toolchain into `~/.edpipe/venv`: Manim 0.22.1, manim-turbo,
 scipy, sympy and the offline voice (Kokoro, ~120 MB downloaded once). On macOS, Homebrew installs
-LaTeX, ffmpeg, cairo and pango. On Windows, install these first:
+LaTeX, the full ffmpeg (`ffmpeg-full`), cairo and pango. On Windows, setup installs Gyan's full
+ffmpeg with winget when it is missing; install these first if you prefer to do it yourself:
 
 ```powershell
 winget install Gyan.FFmpeg

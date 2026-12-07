@@ -8,9 +8,16 @@ set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/_env.sh"
 V="$EDPIPE_HOME/venv"
+# check_video.sh stamps each frame's time with ffmpeg's drawtext filter, which slim builds leave out
+# (Homebrew's plain `ffmpeg` formula among them; `ffmpeg-full` has it).
+has_drawtext() { ffmpeg -hide_banner -filters 2>/dev/null | grep -q ' drawtext '; }
+FULL_FFMPEG_HINT="macOS: brew install ffmpeg-full   Windows: winget install Gyan.FFmpeg   Debian/Ubuntu: apt install ffmpeg"
 check() {
   local ok=1 c
   for c in ffmpeg ffprobe latex pdflatex dvisvgm; do command -v "$c" >/dev/null || { echo "missing: $c"; ok=0; }; done
+  if command -v ffmpeg >/dev/null && ! has_drawtext; then
+    echo "missing: the drawtext filter in $(command -v ffmpeg) (a slim build). $FULL_FFMPEG_HINT"; ok=0
+  fi
   if [ -x "$EDPIPE_PY" ] && "$EDPIPE_PY" -W ignore -c "import manim, scipy, sympy; print('manim', manim.__version__)"; then :; else
     echo "missing: $V with manim/scipy/sympy"; ok=0
   fi
@@ -37,12 +44,22 @@ find_python() {
 case "$EDPIPE_OS" in
   mac)
     command -v brew >/dev/null || { echo "Install Homebrew first: https://brew.sh"; exit 1; }
-    HOMEBREW_NO_AUTO_UPDATE=1 brew install pkgconf cairo pango ffmpeg python@3.13
+    # ffmpeg-full, not ffmpeg: the plain formula is a slim build without drawtext.
+    HOMEBREW_NO_AUTO_UPDATE=1 brew install pkgconf cairo pango ffmpeg-full python@3.13
     command -v latex >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install texlive
     command -v dvisvgm >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install dvisvgm
+    . "$here/_env.sh"      # puts the keg-only ffmpeg-full first on PATH
     PY="$(brew --prefix python@3.13)/bin/python3.13";;
   windows)
-    command -v ffmpeg >/dev/null || { echo "Install ffmpeg, reopen the terminal, re-run:  winget install Gyan.FFmpeg"; exit 1; }
+    if ! command -v ffmpeg >/dev/null || ! has_drawtext; then
+      if command -v winget >/dev/null; then
+        echo "Installing Gyan's full ffmpeg build (winget install Gyan.FFmpeg)..."
+        winget install -e --id Gyan.FFmpeg || true
+        . "$here/_env.sh"  # finds the new install without reopening the terminal
+      fi
+      command -v ffmpeg >/dev/null && has_drawtext ||
+        { echo "Install a full ffmpeg, reopen the terminal, re-run:  winget install Gyan.FFmpeg"; exit 1; }
+    fi
     command -v latex >/dev/null || { echo "Install MiKTeX, reopen the terminal, re-run:  winget install MiKTeX.MiKTeX"; exit 1; }
     PY="$(find_python)" || { echo "Install Python 3.10-3.13:  winget install Python.Python.3.12"; exit 1; };;
   *)
