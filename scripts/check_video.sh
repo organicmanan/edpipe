@@ -8,12 +8,13 @@
 set -euo pipefail
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/_env.sh"   # a full ffmpeg first on PATH, if installed
 [ $# -ge 1 ] && [ -f "$1" ] || { echo "usage: check_video.sh video.mp4 [seconds_between_frames]"; exit 1; }
+command -v ffmpeg >/dev/null || { echo "check_video: ffmpeg not found on PATH" >&2; exit 1; }
 v=$1; step=${2:-1}
 base="${v%.mp4}"
 dur=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$v")
 rm -f "${base}"_check_[0-9][0-9][0-9].png "${base}_check.png"
 tiles="tile=3x3:padding=6:color=0x444444"
-pages() { ls "${base}"_check_[0-9][0-9][0-9].png 2>/dev/null | wc -l; }
+pages() { local n=0 f; for f in "${base}"_check_[0-9][0-9][0-9].png; do [ -e "$f" ] || continue; n=$((n + 1)); done; echo "$n"; }
 # drawtext needs a font file it can open; fontconfig lookup is missing on many Windows builds.
 font=""
 for c in "$(command -v cygpath >/dev/null && cygpath -m "${WINDIR:-C:/Windows}")/Fonts/arial.ttf" \
@@ -22,7 +23,10 @@ for c in "$(command -v cygpath >/dev/null && cygpath -m "${WINDIR:-C:/Windows}")
   if [ -f "$c" ]; then font="$(printf '%s' "$c" | sed 's/:/\\:/')"; break; fi   # the filter needs C\:/...
 done
 why=""
-if ! ffmpeg -hide_banner -filters 2>/dev/null | grep -q ' drawtext '; then
+# Not a pipe into grep -q: with pipefail, grep exiting early can kill ffmpeg and fail the test.
+filters=$(ffmpeg -hide_banner -filters 2>/dev/null) || true
+case "$filters" in *" drawtext "*) drawtext=1;; *) drawtext="";; esac
+if [ -z "$drawtext" ]; then
   why="this ffmpeg ($(command -v ffmpeg)) was built without the drawtext filter (no libfreetype)"
 elif [ -z "$font" ]; then
   why="no font file found for drawtext"
@@ -37,9 +41,12 @@ fi
 if [ -n "$why" ]; then
   # No time stamps possible: keep every frame so position still tells the time.
   echo "WARNING: no time stamps: $why"
-  ffmpeg -loglevel error -y -i "$v" -vf "fps=1/$step,scale=640:-2,$tiles" -fps_mode vfr "${base}_check_%03d.png"
+  ffmpeg -loglevel error -y -i "$v" -vf "fps=1/$step,scale=640:-2,$tiles" -fps_mode vfr "${base}_check_%03d.png" ||
+    { echo "check_video: ffmpeg could not make the contact sheets of $v" >&2; exit 1; }
   echo "(frame k on page p is at ((p-1)*9 + k-1) * ${step}s)"
 fi
+n=$(pages)
+[ "$n" -gt 0 ] || { echo "check_video: no contact-sheet pages were made from $v" >&2; exit 1; }
 # The last frame of the VIDEO stream. -sseof counts from the end of the file, which is the end of
 # the audio when the narration runs longer than the picture, and then finds no frame at all. So
 # seek from the video stream's own length, keep overwriting with each decoded frame, and check.
@@ -54,5 +61,5 @@ case "$adur" in ''|N/A) ;; *)
   awk -v a="$adur" -v d="$vdur" 'BEGIN { exit !(a > d + 0.5) }' &&
     echo "WARNING: the audio runs $(awk -v a="$adur" -v d="$vdur" 'BEGIN { printf "%.1f", a - d }')s past the last video frame";;
 esac
-echo "CHECK: $(pages) page(s) ${base}_check_001.png ...  (${dur}s, frame every ${step}s, 9 per page)"
+echo "CHECK: $n page(s) ${base}_check_001.png ...  (${dur}s, frame every ${step}s, 9 per page)"
 echo "LAST:  ${base}_last.png"

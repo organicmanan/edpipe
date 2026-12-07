@@ -10,7 +10,8 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 V="$EDPIPE_HOME/venv"
 # check_video.sh stamps each frame's time with ffmpeg's drawtext filter, which slim builds leave out
 # (Homebrew's plain `ffmpeg` formula among them; `ffmpeg-full` has it).
-has_drawtext() { ffmpeg -hide_banner -filters 2>/dev/null | grep -q ' drawtext '; }
+# Not a pipe into grep -q: with pipefail, grep exiting early can kill ffmpeg and fail the test.
+has_drawtext() { local f; f=$(ffmpeg -hide_banner -filters 2>/dev/null) || true; case "$f" in *" drawtext "*) return 0;; esac; return 1; }
 FULL_FFMPEG_HINT="macOS: brew install ffmpeg-full   Windows: winget install Gyan.FFmpeg   Debian/Ubuntu: apt install ffmpeg"
 check() {
   local ok=1 c

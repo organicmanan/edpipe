@@ -3,6 +3,15 @@
 Newest first. Each entry says what changed, whether you need to do anything, and whether lessons
 you already made still build. Written to be read by people and by AI agents relaying an update.
 
+## 2.0.2
+- **`check_video.sh`:** the `CHECK:` line prints a bare page count on macOS (BSD `wc` padded it
+  with spaces); the drawtext test no longer reports the filter missing when `grep -q` closes the
+  pipe early; it now fails when no contact-sheet pages come out (it printed `CHECK: 0 page(s)` and
+  exited 0), and says so on stderr when ffmpeg cannot make them or is not on PATH.
+- **`setup.sh`:** the same drawtext test fix, so `--check` no longer reports drawtext missing at
+  random, and Windows no longer reinstalls ffmpeg for nothing.
+- Nothing to change in your lessons.
+
 ## 2.0.1
 - **macOS: the full ffmpeg.** Homebrew's plain `ffmpeg` formula is now a slim build without the
   `drawtext` filter. `setup.sh` installs `ffmpeg-full` instead and puts it first on PATH.
