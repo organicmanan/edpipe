@@ -1,16 +1,13 @@
-"""Gold-standard example: diode + resistor + source, solved with a load line. Raw Manim 0.22.1.
+"""Example: diode + resistor + source, solved with a load line. Raw Manim 0.22.1.
 
-Read this for: a circuit drawn from tiny per-file helpers, a graph whose every point comes from the
+Shows: a circuit drawn from tiny per-file helpers, a graph whose every point comes from the
 solution file, an operating point that MOVES when a given is changed (ValueTracker), and current
 dots whose speed is the solved current. Copy-adapt the helpers; do not import them.
 
-Render:  manim -ql examples/circuit_diode_loadline.py DiodeLoadLine
+Render:  cd examples && python -m manim -ql circuit_diode_loadline.py DiodeLoadLine
 Every number comes from circuit_diode_loadline_solution.py. Nothing numeric is typed here.
-
-Conventions used in every beat below:
-  # SAY:  the spoken line for the beat (a voice module replaces these comments later)
-  # WHY:  the teaching principle the beat serves
-Colour is a thread: DIODE_C is the diode (symbol, curve, equation), LOAD_C is the source+resistor
+`# SAY:` comments hold the narration for the code below them; this scene is silent.
+Colours: DIODE_C is the diode (symbol, curve, equation), LOAD_C is the source+resistor
 (symbols, load line, equation), Q_C is the operating point and the current that flows there.
 """
 import os
@@ -20,7 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from manim import *
 
 from circuit_diode_loadline_solution import (
-    ID, IS, R, VD, VS, VS_SWEEP, VT, I_INTERCEPT, T, diode_i, load_i, q_point,
+    ID, IS, VD, VS, VS_SWEEP, VT, I_INTERCEPT, T, diode_i, load_i, q_point,
 )
 
 DIODE_C, LOAD_C, Q_C = ORANGE, BLUE_C, YELLOW
@@ -92,10 +89,9 @@ def flow_dots(path, speed, n=7, color=Q_C):
 
 class DiodeLoadLine(Scene):
     def construct(self):
-        # ---- beat 1: the question -----------------------------------------------------------
+        # ---- 1: the question ----------------------------------------------------------------
         # SAY: "A two volt source drives a diode through a hundred ohms. The diode follows the
         #       exponential law shown. Find the operating point: the diode's voltage and current."
-        # WHY: the exam question is on screen within five seconds; no teaser, no analogy.
         question = Text(f"A {T['VS']} V source drives a diode through {T['R']} Ω. Find the operating point.",
                         font_size=28).to_edge(UP, buff=0.3)
         model = MathTex(r"I = I_S\left(e^{V/V_T}-1\right),\quad I_S = 1\,\text{pA},\; V_T = 25\,\text{mV}",
@@ -105,9 +101,8 @@ class DiodeLoadLine(Scene):
         self.play(FadeIn(model), run_time=0.6)
         self.wait(2.5)
 
-        # ---- beat 2: draw the actual circuit ------------------------------------------------
+        # ---- 2: draw the actual circuit -----------------------------------------------------
         # SAY: "Here is the circuit. One loop, so one current flows through everything."
-        # WHY: draw the real circuit first; every later equation points back at a part of it.
         TL, TR, BL, BR = [-6.2, 1.7, 0], [-3.9, 1.7, 0], [-6.2, -0.7, 0], [-3.9, -0.7, 0]
         src = vsource(BL, TL, color=LOAD_C)
         res = resistor([-5.8, 1.7, 0], [-4.3, 1.7, 0], color=LOAD_C)
@@ -116,16 +111,14 @@ class DiodeLoadLine(Scene):
         l_vs = MathTex(rf"{T['VS']}\,\text{{V}}", font_size=30, color=LOAD_C).next_to(src[1], RIGHT, buff=0.15)
         l_r = MathTex(rf"{T['R']}\,\Omega", font_size=30, color=LOAD_C).next_to(res, DOWN, buff=0.15)
         l_vd = MathTex(r"V_D", font_size=32, color=DIODE_C).next_to(dio[1], RIGHT, buff=0.25)
-        circuit = VGroup(src, res, dio, wires, l_vs, l_r, l_vd)
         self.play(Create(src), Create(res), Create(dio), Create(wires), run_time=1.6)
         self.play(FadeIn(l_vs), FadeIn(l_r), FadeIn(l_vd), run_time=0.6)
         self.wait(1)
 
-        # ---- beat 3: axes, then the diode's own rule as a curve -----------------------------
+        # ---- 3: axes, then the diode's own rule as a curve ----------------------------------
         # SAY: "Plot current against the diode's voltage. The diode allows only the points on
         #       this curve: almost nothing below half a volt, then it shoots up."
-        # WHY: one focus at a time. The diode flashes in the circuit as its curve is drawn in the
-        #      same colour, so the curve reads as "the diode".
+        # The diode flashes in the circuit as its curve is drawn in the same colour.
         ax = Axes(x_range=[0, 3.2, 0.5], y_range=[0, 32, 5], x_length=6.4, y_length=4.3, tips=False,
                   axis_config={"include_numbers": True, "font_size": 24, "stroke_width": 2}).move_to([2.6, -0.75, 0])
         xl = MathTex(r"V\;(\text{V})", font_size=28).next_to(ax.x_axis, DOWN, buff=0.45)
@@ -138,11 +131,10 @@ class DiodeLoadLine(Scene):
         self.play(FadeIn(l_curve), run_time=0.4)
         self.wait(1)
 
-        # ---- beat 4: the rest of the circuit gives a second rule: the load line -------------
+        # ---- 4: the rest of the circuit gives a second rule: the load line ------------------
         # SAY: "The source and resistor give a second rule. If the diode took zero volts, all two
         #       volts sit on the resistor: twenty milliamps. If no current flowed, the diode would
         #       see the full two volts. Every case in between lies on the straight line joining them."
-        # WHY: numbers first. Two concrete what-ifs build the line before any formula appears.
         p_i = Dot(ax.c2p(0, I_INTERCEPT * 1e3), color=LOAD_C, radius=0.08)
         p_v = Dot(ax.c2p(VS, 0), color=LOAD_C, radius=0.08)
         l_pi = MathTex(rf"\tfrac{{{T['VS']}\,\text{{V}}}}{{{T['R']}\,\Omega}}={T['IMAX']}\,\text{{mA}}",
@@ -160,13 +152,12 @@ class DiodeLoadLine(Scene):
         self.play(Create(load), FadeIn(l_load), run_time=1.2)
         load.resume_updating()
         eq_load = MathTex(r"I", r"=", r"\frac{V_S - V_D}{R}", font_size=34, color=LOAD_C).move_to([-5.0, -1.6, 0])
-        self.play(FadeIn(eq_load, shift=UP * 0.2), run_time=0.8)   # symbols only after the numbers
+        self.play(FadeIn(eq_load, shift=UP * 0.2), run_time=0.8)
         self.wait(1)
 
-        # ---- beat 5: both rules at once: the crossing is the answer -------------------------
+        # ---- 5: both rules at once: the crossing is the answer ------------------------------
         # SAY: "The circuit must obey both rules at once. Only one point does: where they cross.
         #       Read it off: zero point five eight four volts, fourteen point two milliamps."
-        # WHY: this is the idea of the whole problem, so it gets its own beat and the only yellow.
         q = always_redraw(lambda: Dot(ax.c2p(q_point(vs.get_value())[0], q_point(vs.get_value())[1] * 1e3),
                                       color=Q_C, radius=0.1))
         drop_v = always_redraw(lambda: DashedLine(q.get_center(), ax.c2p(q_point(vs.get_value())[0], 0), color=Q_C, stroke_width=2))
@@ -183,19 +174,18 @@ class DiodeLoadLine(Scene):
         self.play(Create(box), run_time=0.5)
 
         # SAY: "That current now flows round the loop."
-        # WHY: motion only where it means something: dot speed is the solved current.
+        # Dot speed is the solved current.
         loop = wire(BL, TL, TR, BR, BL)
         K = 1.3 / ID                                               # scene units per second per amp
         dots = flow_dots(loop, lambda: K * q_point(vs.get_value())[1])
         self.play(FadeIn(dots), run_time=0.5)
         self.wait(2.5)
 
-        # ---- beat 6: slide the given, watch Q ----------------------------------------------
+        # ---- 6: slide the given, watch Q ---------------------------------------------------
         # SAY: "Now raise the source to three volts. The line slides out, parallel to itself.
         #       Q climbs the curve: the current nearly doubles, but the diode voltage barely moves.
         #       Drop to one volt: the current collapses, and the voltage is still about point six."
-        # WHY: change is the idea here, so this is the one long animation. The same numbers drive
-        #      the line, the point, the read-outs and the dot speed.
+        # One tracker drives the line, the point, the read-outs and the dot speed.
         self.play(FadeOut(box), FadeOut(ans), run_time=0.4)
         rd = VGroup(
             VGroup(MathTex("V_S =", font_size=34, color=LOAD_C), DecimalNumber(VS, num_decimal_places=2, font_size=34, color=LOAD_C),
@@ -215,10 +205,9 @@ class DiodeLoadLine(Scene):
         self.wait(1.5)
         self.play(vs.animate.set_value(VS), run_time=2.5)
 
-        # ---- beat 7: the takeaway the exam wants --------------------------------------------
+        # ---- 7: the result ------------------------------------------------------------------
         # SAY: "That is why we often just call a conducting diode about point six or point seven
         #       volts. The load line is the exact version of that shortcut."
-        # WHY: the answer is restated on the picture, and the board still holds all the working.
         band = Rectangle(width=abs(ax.c2p(q_point(VS_SWEEP[1])[0], 0)[0] - ax.c2p(q_point(VS_SWEEP[0])[0], 0)[0]),
                          height=ax.y_length, color=DIODE_C, stroke_width=0, fill_color=DIODE_C, fill_opacity=0.3)
         band.move_to(ax.c2p((q_point(VS_SWEEP[0])[0] + q_point(VS_SWEEP[1])[0]) / 2, 16))

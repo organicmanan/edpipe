@@ -53,16 +53,14 @@ def main():
             with open(p, encoding="utf-8") as f:
                 part = json.load(f)
         chapters.append((offset, offset + d, part.get("section") or s))
-        for line in part.get("voice", []):
+        for line in part.get("voice") or []:
             if line.get("spoken", True):
                 cues.append((offset + line["start"], offset + line["start"] + line["duration"], line["text"]))
         offset += d
 
-    brief = {}
-    if os.path.exists(f"{lesson}_brief.json"):
-        with open(f"{lesson}_brief.json", encoding="utf-8") as f:
-            brief = json.load(f)
-    narrated = brief.get("narration", True)
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import edpipe_brief
+    narrated = edpipe_brief.load(f"{lesson}.py")["narration"]
 
     meta = video + ".ffmeta"
     with open(meta, "w", encoding="utf-8") as f:

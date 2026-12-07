@@ -9,7 +9,8 @@ videos/
 *.srt
 *.ffmeta
 
-# Eddie Woo study: transcripts, frames and annotations quoting his videos stay local (not ours to
-# redistribute); only the distilled decomposition rules are shared.
-docs/woo-study/*
-!docs/woo-study/rules.md
+# Learner records from edpipe 1.5 were moved to ~/.edpipe/learner by install.sh; never here.
+learner/
+*_trace.json
+*_warnings.txt
+.edpipe_snapshot/

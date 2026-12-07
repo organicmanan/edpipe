@@ -6,7 +6,7 @@
 Compares this copy's VERSION with VERSION on GitHub's main branch: one small public file, 2 s
 timeout, at most once a day; nothing is sent but the request. Off with EDPIPE_NO_UPDATE_CHECK=1 and
 in CI. A newer version prints one line, in a fixed format the agent acts on (SKILL.md):
-    UPDATE: edpipe 1.2.0 is available (installed 1.1.0). What changed: <url>. Update: <command>
+    UPDATE: edpipe 2.0.0 is available (installed 1.5.0). What changed: <url>. Update: <command>
 The update also brings the manim-turbo version that edpipe release pins (setup.sh).
 """
 import json

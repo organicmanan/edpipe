@@ -1,6 +1,6 @@
-# edpipe reference: teaching rules, lesson toolkit, Manim notes
+# edpipe reference: the lesson kit and tested Manim notes
 
-Verified against **Manim Community v0.22.1**. `examples/two_red_balls.py` (a full lesson) and every
+Verified against **Manim Community v0.22.1**. `examples/value_motion.py` (a full lesson) and every
 pattern in §9 (`examples/reference_examples.py`) render without errors. Copy from them instead of
 writing from memory.
 
@@ -8,182 +8,74 @@ writing from memory.
 Tutorials with `ShowCreation`, `TextMobject`, `TexMobject`, `GraphScene`,
 `self.camera_frame` or `CONFIG = {...}` dicts are for the old library and fail here.
 
+This file is a how-to. What to teach and how comes from the user, per question.
+
 ---
 
-## 0. Video rules (the user's own instructions override these)
+## 0. The lesson kit (`scripts/edpipe_kit.py`)
 
-**The bar.** After one viewing a beginner can solve unseen variants of every question on the sheet,
-and it took no longer than studying a good written answer. That is tested (`references/benchmark.md`).
-The style comes from 3Blue1Brown and Khan Academy, and from the multimedia-learning research behind them.
+A lesson is `lessons/<id>.py` plus `lessons/<id>_solution.py`. The solution computes and asserts
+every number; the lesson imports them. Most of a lesson is raw Manim.
 
-### 0a. What goes in a video
-1. **The question first.** Every question section opens with the question on screen within 5 s.
-   No teaser, no puzzle whose answer is held back, no intro, logo or title card.
-2. **Narrated.** The explaining is spoken (`with self.voice("...")`, offline Kokoro TTS). The screen
-   carries the picture, the maths and short labels (12 words a bubble, 15 a Text; the question
-   statement is exempt via `self.question(...)`). Never print what is being said.
-3. **Every question solved, time by difficulty.** Each section declares `NEW = [...]`, the new
-   concepts it teaches. Budget: at most 45 + 75·n seconds, at least 30·n. A lookup is under 45 s;
-   a question that introduces six ideas gets minutes, built from many small visual steps.
-4. **720p** (`-qm`) unless the user names another quality. `-ql` is for drafts.
-
-### 0b. How to teach so it clicks (the visual style)
-- **Draw the actual problem, not something it resembles.** The chain, the circuit, the charges,
-  the matrix, the dice. An everyday analogy only when the sheet uses one or a hard step truly
-  needs it, then shown once, mapped part by part, with where it breaks, and dropped.
-- **The picture becomes the next step.** Transform, do not wipe: counted objects turn into the
-  numbers, the circuit turns into its small-signal model, the area turns into the formula.
-  `clear_screen` at most twice per section (a gate). The board keeps the working: earlier lines
-  stay visible, dimmed, so the viewer can glance back.
-- **Every number comes out of the picture.** A count, a length, a current is born from the thing
-  it counts: `self.play(self.carry(three_red_balls, eq[2][0]))` flies a copy of the balls into the
-  3. A number that fades in from nowhere is a number the viewer has to take on trust.
-- **Numbers first, then the letters replace the numbers in place.** Work the case with the
-  question's own numbers. Then each number turns into its symbol where it stands (or straight
-  underneath it, `TransformFromCopy(eq[i], rule[i])`), so the viewer sees which letter is which
-  number. No second, separate symbolic derivation. A definition comes after the viewer has seen
-  why it is needed.
-- **One colour per quantity.** A quantity has one colour in the picture and in every equation, all
-  lesson long (red balls and every count of red balls: red). Colour never means "look here" or
-  "this just changed": that is the spot box (`spot`), a dim, or position. A count of a mixed set
-  stays white. `carry` hands the colour over for you.
-- **One picture, fixed zones.** Decide where things live before the first frame (the bag left, the
-  working right, the question on top) and keep them there. A new step goes into its zone; nothing
-  jumps around.
-- **The question stays on screen.** Dim it (`set_opacity(0.45)`) when the working needs the eye,
-  never remove it (a gate) until a full-screen card (`remember`, `method`, `recap`).
-- **Equation and picture change in the same beat.** When the bag loses a ball, the fraction
-  changes in the same `play`. The viewer should never have to match them up later.
-- **Labels on the thing, at the moment it matters.** Not a glossary box up front.
-- **Motion only where change is the idea:** a distribution settling, current dots moving at a speed
-  proportional to the current, a grid transforming, a load line sliding. Algebra sits still. The
-  camera does not move: move the picture instead (a `MovingCameraScene` needs `CAMERA_REASON`).
-- **One focus at a time.** Dim the rest (`set_opacity(0.3)`), park what is done at the side, box
-  what matters. One highlight box at a time: `spot(mob)` slides it from the last thing to the next.
-- **The hard step gets real time** (`references/storyboard.md`, "The hard step"): a reduced case
-  first, then many one-change beats; the **tempting wrong move, named and shown failing on the
-  picture** (`wrong`); the answer **put back on the picture as a check** (`check`); then **a silent
-  hold** (`hold`) before moving on. A section with `NEW` must call `check` and `hold`, and `wrong` unless it sets `NO_WRONG = "..."` (a gate).
-- **End by reading the result in words, on the board** ("so the second pick is counted in the
-  changed bag"), pointing at the line it reads.
-- **Easy goes fast.** Do not explain what the viewer already knows. A routine step is written and passed.
-- **Predict, then reveal**, at most once per section, on the step that matters ("which is bigger?").
-- **Every step has a reason**, spoken; a settled line on screen is always a true statement.
-- **`≈` for every rounded value**, `=` only for exact ones.
-
-### 0c. Hard boundaries (no exceptions)
-1. **Data comes only from the user's source.** If the source is unclear, ask.
-2. **A solution script comes first:** `<id>_solution.py` computes every answer exactly (and every
-   physical quantity the picture shows: currents, voltages, field samples, operating points) and
-   `assert`s it against the official answer when there is one.
-3. **The lesson imports its numbers from that script.** No number is typed by hand into a scene;
-   computed values drive the animation (dot speed, colours, positions).
-4. If a computed answer disagrees with the official one, check it a second way and tell the user.
-5. **Fix root causes.** Never hide objects or shrink text below 22 to dodge a gate.
-
-### 0d. Lesson toolkit (`scripts/edpipe_kit.py`): mechanics, not a shape to fill
-The kit gives layout checks, bubbles that keep clear of everything, the voice, and section saving.
-`define`, `steps`, `remember`, `method`, `note`, `recap`, `carry` and `spot` are optional helpers.
-A section with `NEW` must call `check` and `hold`, and `wrong` unless the class sets `NO_WRONG = "<why no learner would be tempted>"` (a gate); nothing else is required.
-Most of a lesson is raw Manim plus helpers you write for this video (see the `examples/`).
-A lesson is `lessons/<id>.py` plus `lessons/<id>_solution.py`. See `examples/two_red_balls.py`.
 ```python
 from edpipe_kit import *
-from two_red_balls_solution import ans, f1, f2, tex      # every number comes from here
+from my_lesson_solution import ans, f1          # every number comes from here
 
-class S02_Chance(LessonScene):
-    SECTION = "What a chance is"                 # small grey label, top-left
-    NEW = []                                     # the concepts it teaches; [] for none
+class S01_Bag(LessonScene):
+    SECTION = "The bag"                         # chapter title; small grey label, top-left
     def construct(self):
-        balls = ...                              # the picture first
-        self.play(FadeIn(balls))
+        balls = ...
+        with self.voice("Three of the five balls are red."):
+            self.play(FadeIn(balls))
         self.say("3 of the 5 balls are red.", target=balls, direction=DOWN)
-        eq = MathTex(r"P(\text{red})", "=", r"\frac{3}{5}").move_to(DOWN * 2)
-        self.play(FadeIn(eq[0], eq[1], eq[2][1]),          # the numbers come out of the balls:
-                  self.carry(balls[:3], eq[2][0]),         # 3 red balls -> a red 3
-                  self.carry(balls, eq[2][2]))             # all 5 balls -> a white 5
-        self.define(r"$P(\text{red})$", "the probability, or chance, that the ball is red", target=eq[0])
-        self.remember(r"P(\text{something}) = \frac{\text{ways it can happen}}{\text{all equally likely ways}}",
-                      "Count the ways you want. Divide by all the ways.")
 ```
-| Helper | What it does |
+
+| Kit | What it does |
 |---|---|
-| `say(text, target=None, direction=UP, keep=False, max_width=5.0, hold=None, avoid=None)` | Bubble with a tail pointing at `target`, held for its reading time, then removed (`keep=True` leaves it and returns it). It keeps clear of **everything on screen** by itself; if the asked side is taken it tries the other sides, further away, then a wider bubble, and raises if nothing fits. `avoid=[...]` replaces the automatic list. `hold` sets the seconds yourself. |
-| `define(term, meaning, target=None, **say_options)` | `say("<term> means <meaning>")` and adds the pair to "Symbols and words" on the revision sheet. Use it for every symbol and technical word, once, at first use. |
-| `steps(lines, why, pos=None, font_size=44, keep_all=False, colors=None)` | A derivation written downwards. `lines` is a list of lists of TeX parts; `why` has one reason per step (`len(lines) - 1`, checked). For each step the new line grows out of the old one with the `=` signs lined up, the spot box marks the changed parts, a bubble pointing at it gives the reason, then the old line dims. `colors={"R": BLUE}` keeps each quantity's colour in every line. Long chains scroll up. Returns the last line. |
-| `carry(src, dst, color=None)` | Returns `TransformFromCopy(src, dst)` (a `FadeTransform` of a copy when either is an Arrow or Line) and gives `dst` the quantity's colour (`color`, or `src`'s fill when all of it is one colour). Play it with the rest of the beat. |
-| `spot(mob)` / `spot()` | The one highlight box: created on the first call, slides to `mob` on the next, removed by `spot()`. Returns the animation. |
-| `wrong(mob, mistake=None)` | The tempting wrong move: grey cross, dimmed to 0.35. `mistake` goes on the revision sheet as a trap. Show why it fails on the picture in the same voice line. The cross is `mob.edpipe_cross`. Returns the animation. |
-| `check(mob, direction=RIGHT)` | A green tick beside `mob`, the place on the picture where the answer was confirmed. Returns the animation. |
-| `hold(seconds=None)` | Silence after a hard result, as long as the brief's pace says (1–2.5 s). Outside any `voice` block. |
-| `remember(line_tex, meaning)` | Boxed memory hook: a formula (maths mode; words inside `\text{...}`) and its plain meaning. Saved for `recap` and the revision sheet. |
-| `recap(title="REMEMBER")` | Shows every `remember` hook of the lesson again, two per screen. Call it in the last section. |
-| `method(title, steps)` | Numbered list on a clear screen, saved to the revision sheet. |
-| `note(kind, text)` | Saved for the notes gate and the optional revision sheet. `kind` is `"answer"` (a final answer), `"cue"` (how to spot the question type), `"mistake"` (a trap), `"toolkit"` (an identity or integral the sheet used) or `"practice"` (a cram variant or long-road question to try next, with its answer); anything else raises. |
-| `clear_screen(keep=(), everything=False)` | Fades out everything except the section label, the question and `keep` (`everything=True` takes the question too). |
+| `SECTION` | The chapter title of the section, shown as the grey label. Classes are named `S` + two digits + `_`. |
+| `voice(text)` | Context manager for one spoken line. Narration on: Kokoro speaks it and it shows in the caption strip. Narration off: it shows as plain text in the bottom strip (as a bubble beside `target=` when given). Put the line's animations inside the block. `with self.voice(...) as v:` gives `v.duration`, `v.remaining` and `v.frac(f)` (seconds). |
+| `say(text, target=None, direction=UP, keep=False, max_width=5.0, hold=None, avoid=None)` | A bubble with a tail pointing at `target`, held for its reading time, then removed (`keep=True` leaves it and returns it). It keeps clear of everything on screen; if the asked side is taken it tries the other sides, further away, then wider. `avoid=[...]` replaces the automatic list. `hold` sets the seconds. |
+| `area()` | The free `Region` above the caption strip: `.left .right .bottom .top .center .width .height`. `area().cols(0.55, 0.45)` and `.rows(0.6, 0.4)` split it. A zone of your own: `Region(self, left, right, bottom, top)`. |
+| `fit(mob, region=None, smallest_font=None)` | Scales `mob` down (never up) into the region (default `area()`) and centres it. With `smallest_font`, a gate if its text would end under 22. |
+| `column(region=None, gap=0.25)` / `region.column()` | A working column. `col.put(mob, indent=0)` places the next line under the last (it does not add it: animate it in). A gate if it would pass the region's bottom or right edge. `col.beside(mob, ref)` puts a piece on the same line; `col.same_place(old, new)` puts a rewritten line where the old one stands. |
+| `clear_screen(keep=())` | Clears the updaters on what it removes, then fades out everything except the section label and `keep`. |
+| `readout(label, value_fn, decimals=2, font_size=30, color=WHITE)` | A `MathTex` label plus a `DecimalNumber` that follows `value_fn()` every frame. Place and animate it in like any mobject. |
+| `trace()` | The solution's trace (`lessons/<id>_trace.json`), a dict of arrays. A missing key stops the build and lists the keys. |
 | `wrap_text(text, max_width=5.0, font_size=28, color=WHITE)` | Wrapped text for anything you place yourself. |
-| `read_time(text)` | Seconds needed to read `text` (a string or a `wrap_text` object). |
-| `set_pace(factor)` | Scales every reading pause (default 0.5). Call once at the top of the lesson file. |
-| `known(r"\lambda")` | Tells the symbol gate that the bubble on screen explains this Greek letter or sign in words. Latin letters never need it. Not a way round `define`. |
 | `assert_no_overlaps(a, b, c, names=[...])` | Raises if any two overlap. Call it after building a layout by hand. |
-
-**The frame (use these instead of hand-placing the question and the working; they never place the
-picture's own parts).** Every lesson so far wrote the same question band and row list by hand, and
-almost every first-check defect was a line placed into the band or the caption strip.
-
-| Helper | What it does |
-|---|---|
-| `ask(text, short=None, read=[...], font_size=22, dim=0.45)` | The question band. The full question at the top while its spoken lines `read` are said (the first fades it in), then it shrinks to `short` and dims, and stays. Marks it as the question (gates). Returns it, also as `self.q`. |
-| `dots(steps, region=None, font_size=24)` | The question's dots (cram): its solution as 3–6 named steps in plain words, placed down a narrow region (default `area().cols(0.27, 0.73)[0]`, so the working goes in `area().cols(0.27, 0.73)[1]`). Returns a `Dots` group: `self.play(d.show())` once (all dim), `self.play(d.at(i))` as step i (from 0) starts (it brightens, a small grey pointer moves beside it), `self.play(d.done())` at the end (all full strength). Saved to the revision sheet as the question's method. A gate outside 2–7 steps or when the list is taller than its region. |
-| `area()` | The free `Region` under the question band and 0.1 above the caption strip: `.left .right .bottom .top .center .width .height`. `area().cols(0.55, 0.45)` and `.rows(0.6, 0.4)` split it (gap included). A zone of your own: `Region(self, left, right, bottom, top)`. |
-| `fit(mob, region=None, smallest_font=None)` | Scales `mob` down (never up) into the region (default `area()`) and centres it there. With `smallest_font`, a gate if its text would end under 22. |
-| `column(region=None, gap=0.25)` / `region.column()` | A working column. `col.put(mob, indent=0)` places the next line under the last, left-aligned, by its measured height (it does not add it: animate it in). A gate, with the lesson line, if it would pass the region's bottom or right edge. `col.beside(mob, ref)` puts a piece on the same line (checked the same way); `col.same_place(old, new)` puts a rewritten line where the old one stands. |
+| `MIN_FONT` | 22, the smallest text size the gates allow. |
 
 ```python
-self.ask(Q_TEXT, short=Q_SHORT, read=["Question four.", "A 75 ohm line, VSWR 10 ..."])
 work, pic = self.area().cols(0.45, 0.55)
-chart = self.fit(build_chart(), pic)          # the picture: your own code, fitted to its zone
+chart = self.fit(build_chart(), pic)          # your own drawing, fitted to its zone
 col = work.column()
 s_line = col.put(MathTex(r"S = 10", font_size=40))
 ```
 Every gate line names the lesson line it fired at (`..., lesson line 212: ...`): go straight there.
 
-- **Maths inside text:** any text given to `say`, `define`, `wrap_text`, `note` or the
-  second argument of `remember` may hold `$...$` maths, for example `"so $x = \\frac{1}{2}$"`. A
-  literal dollar sign is `\$`. Inline fractions are small; for a fraction the viewer must read, put
-  it in a `MathTex` on screen and point the bubble at it.
-- **Fractions:** always `\frac`. `\tfrac` and `\dfrac` are not used: `\tfrac` is too small at 720p.
-- **Unsimplified first.** Show a fraction as counted (`\frac{2}{4}`), and simplify as its own step.
-- **`SECTION`** is the only class attribute needed. The lesson name is taken from the file name.
-- **Colours:** see §8.
+- **Maths inside text:** text given to `say`, `voice` or `wrap_text` may hold `$...$` maths, for
+  example `"so $x = \\frac{1}{2}$"`. A literal dollar sign is `\$`. Inline fractions are small; for
+  a fraction the viewer must read, put it in a `MathTex` on screen and point the bubble at it.
+- **Fractions:** always `\frac`. `\tfrac` is too small at 720p.
 - **Bubbles never crash a build.** When `say` finds no clear spot beside the target it tries a
   clear spot anywhere (no tail), and as a last resort fades out what a band at the bottom or top
-  would cover, shows the bubble, and fades it all back. That works but costs the tail and a moment
-  of the picture: when the log says "made room", clear the screen yourself if you can.
-  Do not pass `avoid=[]` to force a spot. `say(keep=True)` that had to make room is a gate.
-- **Build:** `<skill>/scripts/build_video.sh lessons/<id>.py [-ql|-qm|-qh|-qk] [--script|--check] [--all] [--sheet] [--pages]`.
-  `--script` checks the storyboard skeleton (lines, captions, budgets). `--check` runs every gate
-  with no frames drawn. Both start synthesising the narration in the background. Otherwise it renders the changed `S01_...` scenes
-  in parallel, joins them into `videos/<id>.mp4`, and stops with `GATES FAILED` (exit code 2) for
-  anything past the frame edge or over the section label, two pieces of text touching, a line or
-  shape running through a label, a Greek letter or sign shown before its
-  `define`, `=` in front of a decimal with 4+ places, a bubble over 12 words, a voice line over 25,
-  on-screen prose over 15, a bubble covering anything, anything in the caption strip, a section
-  outside its time budget, more than 2 screen wipes, the question removed or faded below 0.3, a
-  section with `NEW` that never calls `check` and `hold`, or `wrong` (unless `NO_WRONG` says why), a dot
-  list outside 2-7 steps or taller than its region, or a moving camera without
-  `CAMERA_REASON`. `--sheet` adds `videos/<id>_revision.pdf`; `--pages` adds contact
-  sheets. Set `EDPIPE_OUT` to change the output folder.
+  would cover, shows the bubble, and fades it all back. That dims the picture while the bubble is
+  read, so clear the screen yourself where you can. Do not pass `avoid=[]` to force a spot.
+- **Build:** `<skill>/scripts/build_video.sh lessons/<id>.py [-ql|-qm|-qh|-qk] [--check] [--all]`.
+  `--check` runs every gate with no frames drawn. Otherwise it renders the changed `S01_...`
+  scenes in parallel and joins them into `videos/<id>.mp4`. It stops with `GATES FAILED` (exit
+  code 2) for the layout defects listed in SKILL.md, "Gates". Set `EDPIPE_OUT` to change the
+  output folder.
 - Frames caught in the middle of a transform look ghosted. That is normal. Judge the settled frames.
 
 ### Raw `TextBubble`
-`say` is the normal way. Use `TextBubble` directly only in a plain `Scene`:
+`say` is the normal way. Use `TextBubble` directly in a plain `Scene`:
 ```python
 b = TextBubble("Heads is 1 of the 2 sides.", target=coin, direction=UP, avoid=[eq, other_bubble])
-self.play(b.pop_in()); self.wait(read_time("Heads is 1 of the 2 sides.")); self.play(b.pop_out())
+self.play(b.pop_in()); self.wait(2); self.play(b.pop_out())
 TextBubble(MathTex(r"\frac{1}{2} = 0.5"), target=eq[2], direction=DOWN)   # a Mobject as content
 ```
-Here the bubble only avoids what is listed in `avoid`, so list every visible mobject.
+Here the bubble avoids just what is listed in `avoid`, so list every visible mobject.
 
 ---
 
@@ -204,7 +96,7 @@ Normally use `build_video.sh`. To render single scenes by hand (`$PY` is the Pyt
 ```bash
 cd lessons
 PYTHONPATH=<skill>/scripts "$PY" -m manim -qm file.py SceneName     # 720p30
-PYTHONPATH=<skill>/scripts "$PY" -m manim -qm -s file.py SceneName  # last frame as PNG only
+PYTHONPATH=<skill>/scripts "$PY" -m manim -qm -s file.py SceneName  # just the last frame, as a PNG
 PYTHONPATH=<skill>/scripts "$PY" -m manim -qm -a file.py            # every scene in the file
 ```
 Run these from Git Bash on Windows; it converts the POSIX path in `PYTHONPATH` for Python. In PowerShell or cmd use a Windows path.
@@ -290,7 +182,7 @@ Style: `.set_color(c)`, `.set_fill(c, opacity=0.5)`, `.set_stroke(c, width=3)`,
 `BraceLabel(m, r"n", brace_direction=UP)`, `Underline(m)`, `Cross(m)`.
 
 ### Groups
-`VGroup(*vmobjects)` is used for nearly everything. `Group` is only for mixing in
+`VGroup(*vmobjects)` is used for nearly everything. `Group` is for mixing in
 non-vector objects (ImageMobject). Groups support indexing, `.add()`, `.remove()`,
 iteration and `.arrange()`.
 
@@ -406,6 +298,68 @@ dot.clear_updaters()   # stop following
 - Use an f-string with `rf"..."` when mixing LaTeX braces and Python values, and
   double the literal braces: `rf"\frac{{1}}{{{n}}}"`.
 
+### Motion driven by values
+Tie the picture to a number and redraw it from that number, so it changes continuously instead
+of jumping between still frames. A how-to, not a rule: use it where the user's direction calls
+for motion.
+
+1. **The number:** `k = ValueTracker(0)`.
+2. **The picture follows it:** `always_redraw(lambda: ...)` for something whose shape changes, or
+   `m.add_updater(lambda m: m.move_to(...))` for something that just moves.
+3. **Move the number:** `self.play(k.animate.set_value(90), run_time=4, rate_func=linear)`.
+   `smooth` (the default) eases in and out; `linear` sweeps at a steady speed.
+4. **The values come from the solution script.** Compute the arrays there and save them under
+   `if __name__ == "__main__":`; run the script to write `lessons/<id>_trace.json`:
+   ```python
+   if __name__ == "__main__":
+       import edpipe_trace
+       edpipe_trace.save(__file__, x=XS, f=FS, i_mid=I_MID)
+   ```
+   In the lesson, `T = self.trace()` and index the arrays with the tracker:
+   `i = int(round(k.get_value()))`, then `T["x"][i]`. Indexing precomputed arrays also keeps
+   scipy out of the closure (see the gotcha above).
+5. **Readouts:** `self.readout(r"\theta =", lambda: k.get_value())` is a label plus a
+   `DecimalNumber` that follows the value every frame (`decimals=2, font_size=30, color=WHITE`).
+   For a number that moves with the picture, build a `DecimalNumber` inside the redraw (below).
+6. **Stop before removing:** `clear_screen()` clears the updaters itself. A manual `FadeOut` of a
+   redrawn or updated mobject still needs `m.clear_updaters()` first: a fade on a mobject that is
+   still redrawn every frame does not take.
+7. **Keep the redraw cheap.** The object is rebuilt every frame, so build it from few points: a
+   `Rectangle` or `Polygon` from a few `ax.c2p` corners, not a fresh `ax.plot` or a long `MathTex`.
+   A heavy redraw slows the whole render.
+
+A second pattern: a thin strip slides along a curve, with its height in a number that moves with it.
+```python
+T = self.trace()                                   # x, f: the curve sampled at 91 points
+k = ValueTracker(0)
+dw = 0.03                                          # strip width, in x units
+
+def strip():
+    i = int(round(k.get_value()))
+    x, y = T["x"][i], T["f"][i]
+    return Polygon(ax.c2p(x - dw / 2, 0), ax.c2p(x + dw / 2, 0),
+                   ax.c2p(x + dw / 2, y), ax.c2p(x - dw / 2, y),
+                   color=BLUE, fill_opacity=0.8, stroke_width=1)
+
+def readout():
+    i = int(round(k.get_value()))
+    d = DecimalNumber(T["f"][i], num_decimal_places=2, font_size=30, color=BLUE)
+    d.add_background_rectangle()                   # stays readable over the curve
+    return d.next_to(ax.c2p(T["x"][i], T["f"][i]), UL, buff=0.25)
+
+bar = always_redraw(strip)
+num = always_redraw(readout)
+with self.voice("Slide one strip across, from the left end to the right end."):
+    self.play(FadeIn(bar), FadeIn(num), run_time=0.6)
+    self.play(k.animate.set_value(90), run_time=4.0, rate_func=linear)
+with self.voice("In the middle the height is one half."):
+    self.play(k.animate.set_value(T["i_mid"]), run_time=2.0)
+bar.clear_updaters(); num.clear_updaters()
+self.play(FadeOut(bar), FadeOut(num))
+```
+Where the readout would sit on a flat part of the curve or leave the frame, switch its side by
+index (`if i > 60: ... next_to(..., DR)`).
+
 ---
 
 ## 7. Scenes and cameras
@@ -413,7 +367,7 @@ dot.clear_updaters()   # stop following
 | Class | Use |
 |---|---|
 | `Scene` | Default 2D |
-| `MovingCameraScene` | In a lesson the camera stays still: move the picture. When the camera move IS the idea (the dive into a GPU in `examples/gpu_matmul.py`), set `CAMERA_REASON = "..."` on the section (a gate). Zoom and pan: `self.camera.frame.save_state()`, `self.play(self.camera.frame.animate.scale(0.4).move_to(m))`, `self.play(Restore(self.camera.frame))` |
+| `MovingCameraScene` | Zoom and pan (the dive into a GPU in `examples/gpu_matmul.py`): `self.camera.frame.save_state()`, `self.play(self.camera.frame.animate.scale(0.4).move_to(m))`, `self.play(Restore(self.camera.frame))` |
 | `ThreeDScene` | 3D: `self.set_camera_orientation(phi=70*DEGREES, theta=-45*DEGREES)`, `ThreeDAxes`, `Surface(lambda u,v: ax.c2p(u,v,f(u,v)), u_range=..., v_range=...)`, `self.begin_ambient_camera_rotation(rate=0.2)`, `self.add_fixed_in_frame_mobjects(title)` keeps 2D text flat |
 
 Background colour: add `config.background_color = "#1e1e1e"` at the top of the file, or
@@ -421,46 +375,26 @@ Background colour: add `config.background_color = "#1e1e1e"` at the top of the f
 
 ---
 
-## 8. Colours and style (the same in every video)
+## 8. Colours and sizes
 
 Named colours: `WHITE BLACK GRAY GREY RED GREEN BLUE YELLOW ORANGE PURPLE PINK TEAL GOLD MAROON`,
 each with `_A` (light) to `_E` (dark) shades, or any hex string `"#58C4DD"`.
 
-**Colour belongs to the quantities.** Before the first scene, write the lesson's colour map: one
-colour per quantity (`RED_BALL = "#e63946"` for red balls and every count of them, `I_C` for a
-current, a node's voltage for the node), and use it in the picture and in every equation all lesson
-long. A count of a mixed set stays white. Pick quantity colours that are not the answer green.
-
-Roles are shown by shape and place, not by colour, so they never clash with a quantity:
-| Role | Shown by |
-|---|---|
-| where to look now | `spot(mob)`: one off-white box that slides (`SPOT`) |
-| a wrong move | `wrong(mob)`: grey cross (`CROSS`) and dimmed |
-| the answer | green box (`ANSWER`), `check` tick, `REMEMBER` boxes |
-| what is done | dimmed (`set_opacity(0.4)`) or parked at the side |
-| the question | on top, dimmed to 0.45 while working, never removed |
-
-`GIVEN`, `ASKED`, `WARN` and `CHANGED` still exist for old lessons. Do not colour a part of an
-equation to mark it as changed or important, and do not `Indicate(..., color=...)` with a colour:
-`Indicate(m, color=WHITE)` or `spot(m)`.
-
-- Sizes: equations 44–56, body text 28–32, labels 24–26. Nothing below 22 (`MIN_FONT`).
-- No title text. The grey `SECTION` label in the top-left corner is the only heading; keep
-  everything else out of the top 0.8 units of the frame.
-- Pace: about 1 s `wait` after each new object so it can be seen before the next thing happens.
-  Keep any single `play` under 3 s unless it is a slow sweep.
-- Transform, don't wipe: earlier working stays on the board, dimmed. At most 2 `clear_screen` per section.
+- Sizes: equations 44–56, body text 28–32, labels 24–26. Nothing below 22 (`MIN_FONT`, a gate).
+- The grey `SECTION` label sits in the top-left corner; keep everything else out of the top 0.8
+  units of the frame (covering the label is a gate).
+- `Indicate(m, color=...)` recolours for a moment; `Indicate(m, color=WHITE)` keeps the colour.
 
 ---
 
 ## 9. Tested pattern index (`examples/reference_examples.py`)
 
-Raw Manim patterns in plain `Scene`s. In a lesson, wrap them in a `LessonScene` and use the §0d helpers.
+Raw Manim patterns in plain `Scene`s. In a lesson, wrap them in a `LessonScene` (§0).
 
 | Scene | Shows |
 |---|---|
 | `TextAndMath` | Multi-part `MathTex`, colouring a part, `Circumscribe`, `FadeIn(shift=)` |
-| `Derivation` | `TransformMatchingTex` between lines split into matching parts (what `steps` does for you) |
+| `Derivation` | `TransformMatchingTex` between lines split into matching parts |
 | `NormalArea` | `Axes` with numbers, a scipy PDF, a shaded area, a computed probability label |
 | `PoissonBars` | PMF bars rebuilt live by `always_redraw` + `ValueTracker` (scipy-free closure) |
 | `MarkovChain` | Hand-built state diagram (curved two-way arrows, self-loops, labels) + `Matrix` |
@@ -468,9 +402,8 @@ Raw Manim patterns in plain `Scene`s. In a lesson, wrap them in a `LessonScene` 
 | `ZoomIn` | `MovingCameraScene` zoom and restore |
 | `Bubbles` | Raw `TextBubble` callouts with explicit `avoid` lists |
 
-`examples/two_red_balls.py` is a whole three-question lesson: the bag drawn, the counted balls
-turning into fractions, a grid that lists every pair, the product built from the fractions already
-on the board, the general rule named last; later questions reuse the picture and go faster.
+`examples/value_motion.py` is a whole lesson: two sections, voice lines, the layout helpers and
+motion driven by values (a tracker, redrawn pictures, live readouts) together.
 
 ---
 
@@ -483,21 +416,16 @@ on the board, the general rule named last; later questions reuse the picture and
 | `LaTeX compilation error` | Use a raw string `r"..."`, balance braces, escape `%`/`&`/`_` in `Tex` text mode. The log is in `media/Tex/*.log` |
 | Text in `MathTex` shows no spaces | Use `\text{...}` or `\,` inside maths |
 | `TypeError: ... numpy.vectorize ... not a Python function` | scipy inside an updater (§6) |
-| Gate: "holds an Arrow or Line with no points" (was the crash `Arrow has no points`) | `TransformFromCopy(text, arrow)` or `(arrow, dashed line)` pads the arrow with empty parts. Use `self.carry(src, dst)` or `FadeTransform(src.copy(), dst)` |
+| Gate: "holds an Arrow or Line with no points" (was the crash `Arrow has no points`) | `TransformFromCopy(text, arrow)` or `(arrow, dashed line)` pads the arrow with empty parts. Use `FadeTransform(src.copy(), dst)` |
 | `AssertionError`/`substring not found` while patching the lesson, or `<TAB>frac` in the file | LaTeX sent through a shell string: `\t`, `\f`, `\b` became control characters. Edit the lesson with the Edit tool |
 | Old object reappears after a transform | Transform vs ReplacementTransform confusion (§5) |
 | `GATES FAILED: ... touches or overlaps ...` | Two pieces of text are closer than 0.05 units, or on top of each other: a `Matrix` with fractions and the default row gap (use `v_buff=1.4` or more), a title left on screen above new working (fade it out first), an arrow label on a node letter. Move one of them. Never hide the gate |
-| `TextBubble: no clear spot ...` | Only from `TextBubble` used directly; `say` falls back instead. The screen is too full: fade out what is no longer needed, shorten the text or move the target (§0d) |
-| `steps: N lines need N-1 reasons` | One reason per step; the first line has none |
+| `TextBubble: no clear spot ...` | From `TextBubble` used directly; `say` falls back instead. The screen is too full: fade out what is no longer needed, shorten the text or move the target (§0) |
 | `... minimum 22). Split it into two.` | The text or formula is too long for the space. Split it over two screens or lines |
-| `GATES FAILED`: the symbol … is on screen before any define() | A Greek letter or sign (`^`, `!`, `≈`, `>`) stood in a held `MathTex` before a `define` covered it (Latin letters are always allowed). Write the formula, then call `define(r"$\lambda$", ...)` (or `define("The wavy sign ≈", ...)`) before the first `wait` or `say`. A define in an earlier section counts |
 | LaTeX shows stray letters such as "ext" or "imes" | A non-raw string turned `\t`, `\f`, `\a`, `\b` or `\r` into a control character (`"\times"` is a tab plus "imes"). No gate catches it. Always write TeX as `r"..."` or `rf"..."` |
-| `GATES FAILED`: puts '=' before a long decimal | The value is rounded: use `r"\approx"` as the relation. If it is exact, show the fraction |
-| `GATES FAILED`: the lesson has 0 of 'answer' … | A required part is missing. Add the `note("answer", ...)`, `note("cue", ...)`, `note("mistake", ...)`, `remember` or `method` it names |
-| `read_time: this text has no spaces` | You passed `obj.text`. Manim strips the spaces, so a paragraph was held for 2 s. Pass the string or the `wrap_text` object |
 | `GATES FAILED`: cut off / covers the section label | Something crossed the frame edge or sat on the section label while the picture was held. Move or resize it; check `width` against 14.2 and `height` against 8 (§2) |
 | A group's bounding box blocks a bubble although the spot looks empty | Members of one `VGroup` are far apart (one ball moved away from the rest). `say` looks inside a group when the target lies in its box; otherwise regroup the objects |
-| Scene missing from the video | Section classes must be named `S` + two digits + `_`, each number used once. Scenes only imported from another file are not rendered |
+| Scene missing from the video | Section classes must be named `S` + two digits + `_`, each number used once. A scene defined in another file and imported is not rendered |
 | Two Graph arrows overlap | Build the diagram by hand (§4) |
 | `Code(code=...)` unexpected keyword | Use `code_string=` |
 | Multi-line `Text` looks cramped | Pass `line_spacing=1.0`, or use `wrap_text` |
@@ -508,47 +436,19 @@ on the board, the general rule named last; later questions reuse the picture and
 | Windows: `~/.edpipe` not found in Git Bash | `$HOME` is not always the profile folder. Use `$USERPROFILE/.edpipe`; the scripts do |
 | Python snippet run through a bash heredoc loses backslashes | The shell eats `\\`. Put LaTeX strings in a `.py` file, never in an inline `python -c`/heredoc |
 | Windows: every `MathTex` fails when `--media_dir` is an 8.3 short path (`C:/Users/ABCDEF~1/...`) | LaTeX treats `~` as a non-breaking space. Use the long path (`C:/Users/First Last/...`) |
-| Rendering slow | Draft with `-ql`, deliver at `-qm`. Don't go higher unless asked |
+| Rendering slow | Draft with `-ql`. A heavy `always_redraw` (a new `ax.plot` or `MathTex` every frame) is a common cause: build the redrawn object from few points (§6) |
 | Change not showing | Cache. Re-run with `--disable_caching` |
 
 ---
 
-## 11. QA checklist (every build)
+## 11. Build checklist
 
-The video is the learner's **only study resource**. A wrong number, an undefined word, a typo, an
-overlapping label or a clipped equation is a failure. Nothing is delivered until steps 1–4 pass.
-
-1. **Source:** the questions, their data and any official answers come from what the user
-   supplied. Say which file and which questions the video uses.
-2. **Maths:** the solution script runs and its asserts pass. Every number on screen is imported from it.
-3. **Build output:** `--check` and then the render both print `GATES: passed`. Every failed gate
-   names the section, the time and the object.
-4. **Teaching:** go through the lesson file section by section and check:
-   - [ ] every Greek letter, sign and technical word is introduced with `define` at its first use
-   - [ ] each section opens on its question within 5 s, with no teaser or intro
-   - [ ] the actual problem is drawn (the circuit, the field, the data), not an analogy for it
-   - [ ] the picture turns into the working: every number is carried out of the picture (`carry`)
-   - [ ] numbers come before symbols, and each symbol replaces its number in place
-   - [ ] one colour per quantity, the same in the picture and every equation; nothing coloured for emphasis
-   - [ ] the question stays on screen; the picture keeps its zones; the camera stays still
-   - [ ] each new idea: reduced case first, the wrong move failing on the picture, the answer
-         checked on the picture, a hold, and the result read out in words on the board
-   - [ ] the time matches the difficulty: routine steps fast, the new idea in small steps (`NEW`)
-   - [ ] every question on the sheet is solved and boxed, with a `note("answer", ...)`
-   - [ ] every explanation is a `voice()` line of one thought (25 words at most)
-   - [ ] every TeX string is raw (`r"..."`/`rf"..."`), so no `\t`, `\f` or `\a` became a control character
-5. **Frames (when the user wants a visual check, or `references/review.md` runs):** build with
-   `--pages` and read every contact-sheet page (`videos/<id>_check_NNN.png`, one frame per
-   second, repeated frames dropped, time printed under each) and `videos/<id>_last.png`. Check:
-   - [ ] no text, label, arrow, bubble or tail lying on top of another object
-   - [ ] no bubble tail crossing an object on its way to its target
-   - [ ] no half-built equation standing as a settled line
-   - [ ] nothing left over from an earlier step
-   - [ ] no LaTeX typo or missing symbol
-   - [ ] arrows and tails pointing at the right thing
-   For a closer look grab a full-size frame: `ffmpeg -ss <t> -i video.mp4 -frames:v 1 f.png`.
-6. **Revision sheet (only with `--sheet`):** open `videos/<id>_revision.pdf`. One page, every
-   section filled, formulas readable.
-7. Fix the root cause of anything that fails, rebuild, and repeat from step 3.
-8. Deliver at 720p (higher only if asked). Tell the user which checks were done, and say plainly
-   what could not be verified (for example, frames not looked at because `--pages` was not run).
+1. **Maths:** the solution script runs and its asserts pass; every number on screen is imported
+   from it or its trace.
+2. **TeX:** every TeX string is raw (`r"..."`/`rf"..."`), so no `\text`, `\frac` or `\alpha` lost its backslash to a
+   control character.
+3. **Gates:** `--check` and then the render both pass. Every failed gate names the section, the
+   lesson line and the object.
+4. **Frames (when a visual check is wanted):** `scripts/check_video.sh videos/<id>.mp4` (§1), then
+   look for overlapping text, labels, arrows or bubbles; a tail crossing an object; leftovers from
+   an earlier section; a LaTeX typo. A full-size frame: `ffmpeg -ss <t> -i video.mp4 -frames:v 1 f.png`.

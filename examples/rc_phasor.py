@@ -1,14 +1,11 @@
-"""Gold-standard example: series RC circuit on AC, solved with rotating phasors. Raw Manim 0.22.1.
+"""Example: series RC circuit on AC, solved with rotating phasors. Raw Manim 0.22.1.
 
 Render:  cd examples && python -m manim -ql rc_phasor.py RCPhasor
 Shape:   question + circuit -> reactance -> two rotating arrows draw the two sine waves ->
          arrows added tip to tail give the source -> numbers -> the same triangle in ohms -> symbols.
 Every number comes from rc_phasor_solution.py (sympy, asserted). The numbers drive the picture:
 arrow lengths, wave heights, the freeze time and the angle are all imported, none typed here.
-
-Read the comments, not just the code:
-  # SAY: the narration for the beat that follows (spoken, so on-screen labels stay <= 8 words)
-  # WHY: the teaching principle the beat serves
+`# SAY:` comments hold the narration for the code below them; this scene is silent.
 """
 from manim import *
 import numpy as np
@@ -74,11 +71,10 @@ class RCPhasor(Scene):
             label.add_updater(place)
             return label
 
-        # ---- Beat 1: the question and the actual circuit ------------------------------------
+        # ---- 1: the question and the actual circuit -----------------------------------------
         # SAY: "A three hundred ohm resistor and a two point five microfarad capacitor sit in series
         #       across an AC source: ten volts peak, a thousand radians per second. Find the impedance,
         #       the current, and the voltage across each part."
-        # WHY: the exam question is on screen inside five seconds; no teaser, no analogy.
         question = fit(MathTex(rf"\text{{Series RC: }}R={R_OHM}\,\Omega,\ C={C_UF:g}\,\mu\text{{F}},\ "
                                rf"v_S={VS_V}\sin({W_RAD}t)\,\text{{V}}.\ \text{{ Find }}Z,\ I,\ V_R,\ V_C.", font_size=34), 13.4)
         question.to_edge(UP, buff=0.2)
@@ -86,10 +82,10 @@ class RCPhasor(Scene):
         self.play(FadeIn(question), Create(wires), FadeIn(src, zig, plates, labels), run_time=1.5)
         self.wait(2.5)
 
-        # ---- Beat 2: reactance (routine, so fast) -------------------------------------------
+        # ---- 2: reactance -------------------------------------------------------------------
         # SAY: "First, how hard does the capacitor push back at this frequency? One over omega C:
         #       four hundred ohms."
-        # WHY: a trivial step gets one line and two seconds; the label lands on the part itself.
+        # The label lands on the part itself.
         l1 = MathTex("X_C", rf"= 1/(\omega C) = 1/({W_RAD}\times{C_UF:g}\,\mu\text{{F}}) =", rf"{XC_OHM}\,\Omega",
                      font_size=32)
         l1[0].set_color(C_C), l1[2].set_color(C_C)
@@ -99,10 +95,10 @@ class RCPhasor(Scene):
         self.play(Transform(labels[2], xc_label), Indicate(plates, color=C_C))
         self.wait(1)
 
-        # ---- Beat 3: one current, two arrows, two waves (the hard idea: go slowly) -----------
+        # ---- 3: one current, two arrows, two waves -------------------------------------------
         # SAY: "The same current flows through both parts. The resistor's voltage rises and falls
         #       with the current. The capacitor's voltage is always a quarter turn behind."
-        # WHY: draw the thing before the formula: two arrows whose lengths are I times each opposition.
+        # Arrow lengths are I times each opposition.
         centre = lambda: O
         cross = VGroup(Line(O + LEFT * 2.3, O + RIGHT * 2.3), Line(O + DOWN * 2.3, O + UP * 2.3)).set_stroke(GREY_D, 1.5)
         p_r, p_c = phasor(centre, ang_r, VR_V, C_R), phasor(lambda: slide.get_value() * vec(ang_r(), VR_V) + O, ang_c, VC_V, C_C)
@@ -116,7 +112,7 @@ class RCPhasor(Scene):
         # SAY: "Now let both arrows turn together, a thousand radians every second. Watch only their
         #       heights. Each height, plotted against time, is a sine wave: the two voltages you would
         #       see on a scope, peaking a quarter cycle apart."
-        # WHY: motion only where change IS the idea: rotation produces the waves, nothing else moves.
+        # Rotation produces the waves; nothing else moves.
         ax = Axes(x_range=[0, 19, 5], y_range=[-VS_V, VS_V, 5], x_length=8.0, y_length=2 * VS_V * U,
                   tips=False, axis_config={"color": GREY_B, "stroke_width": 2})
         ax.shift(np.array([-1.5, O[1], 0]) - ax.c2p(0, 0))
@@ -144,10 +140,10 @@ class RCPhasor(Scene):
         self.remove(pr_r, pr_c)
         self.wait(1)
 
-        # ---- Beat 4: add the arrows tip to tail -> the source --------------------------------
+        # ---- 4: add the arrows tip to tail -> the source -------------------------------------
         # SAY: "At every instant the source voltage is the sum of the two. Adding heights is the same
         #       as adding arrows tip to tail. Slide the capacitor's arrow onto the resistor's tip."
-        # WHY: the picture itself transforms into the working; nothing is wiped.
+        # The picture transforms into the working; nothing is wiped.
         self.play(slide.animate.set_value(1.0), run_time=1.5)
         p_s_static = Line(O, O + vec(ang_s(), VS_V), color=C_S, stroke_width=6).add_tip(tip_length=0.22, tip_width=0.2)
         tag_s = ride(MathTex(rf"I\times{Z_OHM}", color=C_S, font_size=30), centre, ang_s, VS_V, -1)
@@ -155,7 +151,6 @@ class RCPhasor(Scene):
 
         # SAY: "A right triangle: three hundred and four hundred give five hundred. That long arrow
         #       IS the source, ten volts. So the current is ten over five hundred: twenty milliamps."
-        # WHY: numbers first; the symbols come last, on the same triangle.
         l2 = MathTex(rf"\sqrt{{{R_OHM}^2+{XC_OHM}^2}}={Z_OHM}", r":\quad", rf"I\times{Z_OHM}\,\Omega={VS_V}\,\text{{V}}",
                      r"\;\Rightarrow\;", rf"I={I_MA}\,\text{{mA}}", font_size=32)
         l2[0].set_color(C_S), l2[2].set_color(C_S)
@@ -164,17 +159,16 @@ class RCPhasor(Scene):
         self.play(Write(l2[2:]), run_time=1.5)
         self.wait(1)
         # SAY: "Twenty milliamps through three hundred ohms: six volts. Through four hundred: eight."
-        # WHY: each label changes in place, so the eye never leaves the arrow it belongs to.
+        # Each label changes in place.
         volts = [(tag_r, VR_V, C_R), (tag_c, VC_V, C_C), (tag_s, VS_V, C_S)]
         self.play(*[Transform(tag, MathTex(rf"{v}\,\text{{V}}", color=c, font_size=30).move_to(tag))
                     for tag, v, c in volts])
         self.wait(1.5)
 
-        # ---- Beat 5: check it against the waves ----------------------------------------------
+        # ---- 5: check it against the waves ---------------------------------------------------
         # SAY: "Let it turn once more. The yellow arrow's height traces the source wave, and at every
         #       instant it equals orange plus blue. Six plus eight is not fourteen here: the peaks
         #       never line up."
-        # WHY: the surprising fact (6 + 8 = 10) is shown by the picture, not asserted.
         w_s_static = ax.plot(lambda x: VS_V * np.sin(W_MS * x), x_range=[0, t.get_value(), 0.05], color=C_S, stroke_width=4)
         self.play(Create(w_s_static), run_time=1.5)
         p_s, w_s, pr_s = phasor(centre, ang_s, VS_V, C_S), wave(VS_V, 0.0, C_S), projector(ang_s, VS_V, C_S)
@@ -185,11 +179,11 @@ class RCPhasor(Scene):
         for m in (p_r, p_c, p_s, w_r, w_c, w_s, tag_r, tag_c, tag_s):
             m.clear_updaters()                     # freeze: from here the triangle is a static drawing
 
-        # ---- Beat 6: the same triangle in ohms, then in symbols ------------------------------
+        # ---- 6: the same triangle in ohms, then in symbols -----------------------------------
         # SAY: "Divide every side by the current and the voltage triangle becomes the impedance
         #       triangle: three hundred across, four hundred down, five hundred along. Down means
         #       minus j. The angle is fifty-three degrees: the source lags the current."
-        # WHY: one focus at a time: the waves dim, the triangle is the only bright thing.
+        # The waves dim; the triangle stays bright.
         self.play(VGroup(w_r, w_c, w_s, ax).animate.set_stroke(opacity=0.25), ax_tags.animate.set_opacity(0.25))
         ohms = [(tag_r, R_OHM, C_R), (tag_c, XC_OHM, C_C), (tag_s, Z_OHM, C_S)]
         arc = Arc(radius=0.5, start_angle=0, angle=PHI_RAD, arc_center=O, color=WHITE, stroke_width=3)
@@ -206,7 +200,6 @@ class RCPhasor(Scene):
         # SAY: "Same triangle, any values: Z is R minus j over omega C. Its length is the square root
         #       of R squared plus one over omega C squared, and the tangent of the angle is minus one
         #       over omega R C."
-        # WHY: the general formula arrives last, as a relabelling of a picture already understood.
         symbols = [(tag_r, "R", C_R), (tag_c, r"\frac{1}{\omega C}", C_C), (tag_s, "|Z|", C_S)]
         l3s = MathTex("Z", "=", "R", "-", r"j\,\tfrac{1}{\omega C}", r",\quad", r"|Z|=\sqrt{R^2+\tfrac{1}{\omega^2C^2}}", r",\quad",
                       r"\tan\varphi=-\tfrac{1}{\omega RC}", font_size=32)

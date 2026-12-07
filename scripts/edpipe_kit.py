@@ -1,9 +1,14 @@
-"""edpipe lesson kit. Import with: from edpipe_kit import *"""
+"""edpipe lesson kit. Import with: from edpipe_kit import *
+
+The kit turns spoken lines into narration (or bubbles) and checks the layout: nothing cut off by
+the frame or over the section label, no text touching other text or crossed by a line, no text
+under MIN_FONT, no bubble covering anything, nothing in the caption strip. A failed check is a
+gate: the build prints GATES FAILED and exits 2.
+"""
 import inspect
 import json
 import os
 import re
-import string
 
 from manim import *
 
@@ -11,6 +16,7 @@ import edpipe_fast  # noqa: F401  (speed-ups that leave the picture unchanged)
 from edpipe_tex import tex_escape
 from edpipe_voice import VoiceMixin
 import edpipe_brief
+import edpipe_trace
 
 # A render runs in a frozen copy of the lesson (build_video.sh): an image, SVG or other asset named
 # by a relative path is looked up in the lesson's own folder as well.
@@ -20,51 +26,18 @@ if os.environ.get("EDPIPE_LESSON_DIR"):
 BUBBLE_FILL = "#2b2d42"
 BUBBLE_EDGE = "#8ecae6"
 GIVEN, ASKED, ANSWER, WARN = BLUE, YELLOW, GREEN, RED
-CHANGED = "#ff9f1c"      # kept for old lessons; steps() now boxes a change instead of recolouring it
-SPOT = "#f1faee"         # the one highlight box (spot): off-white, so it never reads as a quantity
-CROSS = GRAY_B           # the cross over a wrong move: neutral, never a quantity colour
-Q_MIN_OPACITY = 0.3      # the question may be dimmed, not hidden
 MIN_FONT = 22            # nothing on screen may end up smaller than this
-NOTE_KINDS = ("answer", "cue", "mistake", "practice", "toolkit")
 
 
 # ---------------------------------------------------------------------------
 # Text
 # ---------------------------------------------------------------------------
-PACE = 1.0       # text on screen is held for a full reading time: never time-pressure reading
-MAX_BUBBLE_WORDS = 12   # on-screen prose is a label, not a paragraph: the explaining is spoken
-MAX_TEXT_WORDS = 15     # a Text on screen; the question itself is exempt (mark it with self.question)
-MAX_WIPES = 2           # clear_screen calls per section: the board keeps the working
-MAX_DRIFT = 1.0         # seconds animations may run past the line they sit under
-
-
-BUDGET_FACTOR = 1.0     # from the brief's pace: slower paces get more time per concept
-HOLD = 2.0              # from the brief's pace: the silent hold after a hard result
-MAX_SPOKEN_BUBBLE_WORDS = 25   # narration off: the spoken line is shown as a bubble instead
+MAX_DRIFT = 1.0  # seconds animations may run past the line they sit under before a WARNING
 CAPTION_FONT = 24
-# build_video.sh --script: the storyboard skeleton (spoken lines, NEW, no animations yet). The gates
-# that need a picture wait for --check; the line, caption and budget gates run now.
-SCRIPT = os.environ.get("EDPIPE_SCRIPT") == "1"
-
-
-def budget(n_new):
-    """(min, max) seconds for a section that teaches n_new new concepts. Time follows difficulty,
-    scaled by the pace the learner asked for (lessons/<id>_brief.json)."""
-    # A slower pace allows more time but never demands it: the minimum only shrinks (fast pace).
-    return round(30 * n_new * min(1.0, BUDGET_FACTOR)), round((45 + 75 * n_new) * BUDGET_FACTOR)
-
-
-def set_pace(factor):
-    """Scale every reading pause. Call once at the top of a lesson file, right after the imports.
-    1.0 (the default) is a full first read (2.5 words a second plus a second to look)."""
-    global PACE
-    if not 0.3 <= factor <= 1.5:
-        raise ValueError("set_pace: factor must be between 0.3 and 1.5")
-    PACE = factor
 
 
 def read_time(text):
-    """Seconds a bubble is held: (2.5 words/s plus 1 s to look at it) times PACE, minimum 1.5 s.
+    """Seconds a bubble is held: (2.5 words/s plus 1 s to look at it), minimum 1.5 s.
 
     Pass the words themselves, or the object `wrap_text` returned. Never pass `some_text.text`:
     Manim strips the spaces from it, so a whole paragraph would count as one word."""
@@ -73,7 +46,7 @@ def read_time(text):
         raise ValueError("read_time: this text has no spaces (did you pass `.text` of a Text object?). "
                          "Pass the original string or the wrap_text object.")
     words = len(re.sub(r"\\[a-zA-Z]+|[{}^_$]", " ", str(text)).split())
-    return max(1.5, (words / 2.5 + 1.0) * PACE)
+    return max(1.5, words / 2.5 + 1.0)
 
 
 _TEX_CAL = None
@@ -125,9 +98,9 @@ def _wrap_text(text, max_width, font_size, color):
 
     lines, i = [], 0
     while i < len(words):
-        budget = max_width / _PER_LETTER.get(font_size, font_size * 0.0118)
+        max_letters = max_width / _PER_LETTER.get(font_size, font_size * 0.0118)
         k, used = 0, -1
-        while i + k < len(words) and used + 1 + len(words[i + k]) <= budget:
+        while i + k < len(words) and used + 1 + len(words[i + k]) <= max_letters:
             used += 1 + len(words[i + k])
             k += 1
         k = max(k, 1)
@@ -149,44 +122,6 @@ def _wrap_text(text, max_width, font_size, color):
 # ---------------------------------------------------------------------------
 # Layout checks
 # ---------------------------------------------------------------------------
-_GREEK_CMDS = {"alpha", "beta", "gamma", "delta", "epsilon", "theta", "lambda", "mu", "rho", "sigma", "tau",
-               "phi", "chi", "omega", "Gamma", "Delta", "Theta", "Lambda", "Sigma", "Phi", "Omega", "pi"}
-_SIGN_CMDS = {"approx": r"\approx", "geq": r"\geq", "ge": r"\geq", "leq": r"\leq", "le": r"\leq",
-              "neq": r"\neq", "sum": r"\sum", "sqrt": r"\sqrt", "infty": r"\infty", "int": r"\int",
-              "binom": r"\binom", "cap": r"\cap", "cup": r"\cup", "mid": r"\mid", "in": r"\in"}
-_SYMBOL_NAMES = {"^": "'small raised number' (a power)", "!": "'!' (factorial)", r"\approx": "'≈' (about)",
-                 ">": "'>'", "<": "'<'", "|": "'|'", "%": "'%'"}
-_ROUNDED_AFTER_EQUALS = re.compile(r"(?<![<>\\A-Za-z])=\s*(?:\\,)?\s*-?\d+\.\d{4,}")
-
-
-def _symbols(tex):
-    """The letters and signs in a formula that a beginner must have been told about."""
-    s = re.sub(r"\\(?:text|mathrm|textbf|mathbf|textit|operatorname)\s*\{[^{}]*\}", " ", tex)
-    out = set()
-    for cmd in re.findall(r"\\([A-Za-z]+)", s):
-        if cmd in _GREEK_CMDS:
-            out.add("\\" + cmd)
-        elif cmd in _SIGN_CMDS:
-            out.add(_SIGN_CMDS[cmd])
-    s = re.sub(r"\\[A-Za-z]+|\\.", " ", s)
-    out.update(re.findall(r"[A-Za-z]", s))
-    out.update(c for c in "^!><|%" if c in s)
-    return out
-
-
-def _explains(term):
-    """What a define() term covers: the symbols inside its $...$ parts, plus signs named in words."""
-    out = set()
-    for part in re.findall(r"\$([^$]*)\$", term):
-        out |= _symbols(part)
-    low = term.lower()
-    for word, sym in [("power", "^"), ("factorial", "!"), ("!", "!"), ("≈", r"\approx"), ("wavy", r"\approx"),
-                      (">", ">"), ("<", "<"), ("≥", r"\geq"), ("≤", r"\leq"), ("≠", r"\neq"), ("|", "|"),
-                      ("%", "%"), ("per cent", "%"), ("percent", "%"), ("square root", r"\sqrt"), ("√", r"\sqrt")]:
-        if word in low:
-            out.add(sym)
-    return out
-
 
 # Text kinds checked by the text-overlap gate, and the clear gap two of them must keep.
 # A DecimalNumber (and Integer) is one piece of text: its digits sit side by side on purpose.
@@ -248,7 +183,9 @@ def assert_no_overlaps(*mobs, names=None):
 
 
 def _describe(m):
-    s = getattr(m, "tex_string", None) or getattr(m, "text", None) or ""
+    # Text.text has its spaces stripped; original_text is what the lesson wrote.
+    s = (getattr(m, "tex_string", None) or getattr(m, "original_text", None)
+         or getattr(m, "text", None) or "")
     return f"{type(m).__name__}({str(s)[:40]!r})" if s else type(m).__name__
 
 
@@ -367,79 +304,105 @@ class LessonScene(VoiceMixin, Scene):
     """Base class for lesson sections. One Scene per section, named S01_..., S02_... in viewing order.
 
     Class attributes to set in a subclass:
-      SECTION = "What a probability is"   -> small grey label, top-left
-      LESSON  = "t15_q1"                  -> only if the notes file should not be named after the .py file
+      SECTION = "What a probability is"   -> small grey label, top-left (the chapter title)
     """
-    LESSON = None
     SECTION = ""
-    NEW = None   # the new concepts this section teaches, e.g. ["two-step chance", "P squared"]; [] for none
-    CAMERA_REASON = ""   # a MovingCameraScene lesson must say why the camera moves (the default is: it doesn't)
-    NO_WRONG = ""        # a section with NEW but no real tempting mistake says why here; then wrong() is not required
 
     @property
     def lesson(self):
-        if self.LESSON:
-            return self.LESSON
         try:
             return os.path.splitext(os.path.basename(inspect.getfile(type(self))))[0]
         except (TypeError, OSError):
             return "lesson"
 
-    def known(self, *symbols):
-        """Mark symbols as already explained without a define() bubble.
-
-        Latin letters never need it: they are known from the start. Use it only when the bubble on
-        screen explains a Greek letter or sign in words without a define() call. Everything else
-        goes through define().
-        """
-        self._known.update(symbols)
-
     def setup(self):
         self.header = None
         self._flagged = set()
-        # Symbols explained so far: by this section, and by every section before it in viewing order.
-        # Sections render in parallel, one process each, so a section never reads the symbols an
-        # earlier section defined. Such a symbol is flagged here and dropped again when
-        # render_sections.py merges the parts in viewing order.
-        # Latin letters are school maths and are named in words when they first appear. Greek
-        # letters and signs (^ ! | and the like) still need a define() the moment they show up.
-        self._known = set(string.ascii_letters)
-        self._wipes = 0
-        self._used = set()       # which of wrong() / check() / hold() this section has called
-        self._spot = None        # the one highlight box on screen, moved by spot()
-        self._q_seen = False     # the question has been on screen
-        self._q_done = False     # a full-screen card (remember, method, recap) has replaced the board
-        global PACE, BUDGET_FACTOR, HOLD
         try:
             self.brief = edpipe_brief.load(inspect.getfile(type(self)))
         except (TypeError, OSError):
             self.brief = edpipe_brief.load("lesson.py")
-        prof = self.brief["profile"]
-        PACE, BUDGET_FACTOR, HOLD = prof["read"], prof["budget"], prof.get("hold", 2.0)
         self._caption = None
-        self._part = {"notes": [], "explains": [], "gates": [], "section": self.SECTION}
+        self._samples, self._transient = None, set()   # mid-play checks (see play_internal)
+        self._t_off = 0.0         # a mid-play check's time relative to the renderer's clock
+        self._part = {"section": self.SECTION, "gates": [], "warnings": []}
         self._save_part()
         if self.SECTION:
             self.header = Text(self.SECTION, font_size=24, color=GRAY_B).to_corner(UL, buff=0.3)
             self.add(self.header)
 
     # -- frame guard --------------------------------------------------------
-    def add(self, *mobjects):
-        if not getattr(self, "_q_seen", True) and any(getattr(p, "edpipe_question", False) for m in mobjects for p in m.get_family()):
-            self._q_seen = True
-        return super().add(*mobjects)
+    # Checked: the end of every play() and wait() (a wait is a play), the last frame (tear_down),
+    # and, in a play driven by values (a ValueTracker animation, or anything on screen with an
+    # updater), 25/50/75% of the way through, so a sweep that passes through a label is caught.
+    MID_CHECKS = (0.25, 0.5, 0.75)
 
-    def wait(self, *args, **kwargs):
+    def play(self, *args, **kwargs):
+        super().play(*args, **kwargs)
         self._check_frame()
-        super().wait(*args, **kwargs)
+
+    def play_internal(self, skip_rendering=False):
+        self._samples, self._transient = self._mid_plan(), set()
+        try:
+            super().play_internal(skip_rendering)
+        finally:
+            self._samples, self._transient, self._t_off = None, set(), 0.0
+
+    def _mid_plan(self):
+        """[(time, ids of the objects a plain animation is moving)] for a play driven by values, else None."""
+        leaves, stack = [], list(self.animations or [])
+        while stack:
+            a = stack.pop()
+            if getattr(a, "animations", None):
+                stack.extend(a.animations)
+            else:
+                leaves.append(a)
+        driven = [a for a in leaves if any(isinstance(f, ValueTracker) for f in a.mobject.get_family())]
+        if not driven and not any(f.updaters for m in self.mobjects for f in m.get_family()):
+            return None
+        # Mid-way through a FadeIn, Transform or Write an object is between two looks: only what the
+        # values move is checked there; the plain animations' objects are checked at the end.
+        moving = {id(f) for a in leaves if a not in driven and not isinstance(a, Wait)
+                  for f in a.mobject.get_family()}
+        run = self.get_run_time(self.animations)
+        return [(f * run, moving) for f in self.MID_CHECKS]
+
+    def update_to_time(self, t):
+        if not self._samples:
+            return super().update_to_time(t)
+        if self.renderer.skip_animations:
+            # --check jumps straight to the end of a play: step through the sample times first.
+            run = self.get_run_time(self.animations)
+            while self._samples and self._samples[0][0] < t:
+                s, moving = self._samples.pop(0)
+                super().update_to_time(s)
+                self._t_off = s - run
+                self._mid_check(moving)
+            self._t_off = 0.0
+            return super().update_to_time(t)
+        super().update_to_time(t)
+        while self._samples and self._samples[0][0] <= t:
+            self._mid_check(self._samples.pop(0)[1])
+
+    def _mid_check(self, moving):
+        self._transient = moving
+        try:
+            self._check_frame()
+        finally:
+            self._transient = set()
+
+    def _now(self):
+        return self.renderer.time + self._t_off
 
     def _check_frame(self):
-        """Every held frame is checked: anything past the frame edge is logged for the build to report."""
+        """Anything past the frame edge, over the section label or in the caption strip, text on
+        text, a line through a label, a bubble over something: logged for the build to report."""
         hw, hh = config.frame_width / 2 + 0.02, config.frame_height / 2 + 0.02
         head = _box(self.header) if self.header is not None else None
         cap = _box(self._caption) if self._caption is not None else None
+        skip = self._transient
         for m in self.mobjects:
-            if m is self.header or isinstance(m, ValueTracker):   # a tracker is a number, not a picture
+            if m is self.header or isinstance(m, ValueTracker) or id(m) in skip:   # a tracker is a number
                 continue
             mb = _box(m)
             if mb is None:
@@ -458,34 +421,12 @@ class LessonScene(VoiceMixin, Scene):
                 fault = (f"runs into the caption strip (keep content above y = -2.85; its bottom is at "
                          f"y {mb[2]:.2f})")
             if fault:
-                key = _describe(m)
-                if key not in self._flagged:
-                    self._flagged.add(key)
-                    msg = f"{type(self).__name__} at {self.renderer.time:.1f}s{self._where()}: {key} {fault}"
-                    logger.warning(msg)
-                    self._part["gates"].append({"msg": msg})
-                    self._save_part()
+                # Keyed on the object, not its type: two cut-off Lines are two faults, one Line cut
+                # off in many frames is one.
+                d = _describe(m)
+                self._gate(("frame", id(m), d), f"{d} {fault}")
         self._check_bubbles()
         self._check_text_overlap()
-        self._check_teaching()
-        self._check_question()
-
-    def _check_question(self):
-        """The goal stays on screen: once the question is shown it may be dimmed, never removed,
-        until a full-screen card (remember, method, recap) takes over the board."""
-        if SCRIPT:
-            return
-        qs = [p for m in self.mobjects for p in m.family_members_with_points()
-              if getattr(p, "edpipe_question", False)]
-        if not qs:
-            if self._q_seen and not self._q_done:
-                self._gate(("question-gone",), "the question left the screen. Keep it up (dim it with "
-                           "set_opacity(0.45) if it is in the way) so the viewer always sees what is being asked.")
-            return
-        self._q_seen = True
-        if not self._q_done and max(max(p.get_fill_opacity(), p.get_stroke_opacity()) for p in qs) < Q_MIN_OPACITY:
-            self._gate(("question-hidden",), f"the question is faded below {Q_MIN_OPACITY} opacity. Dim it "
-                       "(0.45), do not hide it.")
 
     def _check_bubbles(self):
         """A bubble's box must not cover anything visible: what the body drew after the bubble popped
@@ -497,7 +438,8 @@ class LessonScene(VoiceMixin, Scene):
             if box is None:
                 continue
             for m in self.mobjects:
-                if m is b or m is self.header or isinstance(m, TextBubble):
+                if (m is b or m is self.header or isinstance(m, (TextBubble, ValueTracker))
+                        or id(m) in self._transient):
                     continue
                 for p in m.family_members_with_points():
                     if (p.width * p.height > 0.35 * frame_area
@@ -519,15 +461,11 @@ class LessonScene(VoiceMixin, Scene):
         units = []
 
         def visit(m, inside_text, in_bubble=False):
+            if id(m) in self._transient:
+                return
             is_text = isinstance(m, _TEXT_TYPES)
-            in_bubble = in_bubble or isinstance(m, TextBubble)   # say() already counts a bubble's words
+            in_bubble = in_bubble or isinstance(m, TextBubble)
             # A MathTex holds no points itself: its glyphs do, so read the opacity from them.
-            if (isinstance(m, (Text, MarkupText)) and not inside_text and not in_bubble
-                    and not getattr(m, "edpipe_question", False)
-                    and len(m.original_text.split()) > MAX_TEXT_WORDS):
-                self._gate(("prose", m.original_text[:40]), f"the text '{m.original_text[:40]}...' has "
-                           f"{len(m.original_text.split())} words on screen (max {MAX_TEXT_WORDS}). Say it, label it "
-                           "in a few words, or mark the question statement with self.question(...).")
             if is_text and not inside_text and any(
                     s.get_fill_opacity() > 0.05 or s.get_stroke_opacity() > 0.05
                     for s in m.family_members_with_points()):
@@ -557,7 +495,7 @@ class LessonScene(VoiceMixin, Scene):
     def _check_text_crossed(self, units):
         """No line, curve, chart rim, grid line or arrowhead may run through a label: the viewer
         loses the number under it. A label with a backing (add_background_rectangle) is readable
-        over anything; a bubble, a caption, a wrong()-cross and a box drawn round text are exempt."""
+        over anything; a bubble, a caption, a Cross and a box drawn round text are exempt."""
         cap = set(map(id, self._caption.get_family())) if self._caption is not None else set()
         texts = []
         for t in units:
@@ -574,7 +512,7 @@ class LessonScene(VoiceMixin, Scene):
 
         def visit(m):
             if (isinstance(m, _TEXT_TYPES + (TextBubble, Cross, SurroundingRectangle, ValueTracker))
-                    or m is self.header or m is self._spot or id(m) in cap):
+                    or m is self.header or id(m) in cap or id(m) in self._transient):
                 return
             if isinstance(m, VMobject) and len(m.points) >= 4 and (
                     (m.get_stroke_width() > 0 and m.get_stroke_opacity() > 0.4) or m.get_fill_opacity() > 0.5):
@@ -625,89 +563,33 @@ class LessonScene(VoiceMixin, Scene):
         return ""
 
     def _gate(self, key, problem):
+        """A layout fault: logged, and saved in this section's part for the build's GATES FAILED list."""
         if key not in self._flagged:
             self._flagged.add(key)
-            msg = f"{type(self).__name__} at {self.renderer.time:.1f}s{self._where()}: {problem}"
-            if key[0] == "symbol":      # an earlier section may define it: the merge decides
-                self._part["gates"].append({"msg": msg, "symbol": key[1]})
-            else:
-                logger.warning(msg)
-                self._part["gates"].append({"msg": msg})
+            msg = f"{type(self).__name__} at {self._now():.1f}s{self._where()}: {problem}"
+            logger.warning(msg)
+            self._part["gates"].append({"msg": msg})
             self._save_part()
 
-    def _check_teaching(self):
-        """Two teaching rules a machine can hold: no symbol before its define(), no '=' on a rounded value."""
-        for top in self.mobjects:
-            for m in top.get_family():
-                if type(m) is not MathTex:
-                    continue
-                tex = m.tex_string
-                for sym in sorted(_symbols(tex) - self._known):
-                    self._gate(("symbol", sym), f"the symbol {_SYMBOL_NAMES.get(sym, sym)} is on screen in "
-                               f"'{tex[:50]}' before any define() explains it. Define it the moment it appears: "
-                               f"define(...) it, or if the spoken line already explains it add "
-                               f"explains=[r\"{sym}\"] to that self.voice(...).")
-                if _ROUNDED_AFTER_EQUALS.search(tex):
-                    self._gate(("rounded", tex), f"'{tex[:60]}' puts '=' before a long decimal. If the value is "
-                               r"rounded write \approx; if it is exact, show it as a fraction.")
+    # -- the trace -----------------------------------------------------------------------------
+    def trace(self):
+        """The solution's trace, lessons/<id>_trace.json (scripts/edpipe_trace.py): the arrays that
+        drive the pictures (ValueTracker + always_redraw). A dict; a missing key stops the build and
+        lists the keys."""
+        if getattr(self, "_trace", None) is None:
+            self._trace = edpipe_trace.load(inspect.getfile(type(self)))
+        return self._trace
 
-    def _area(self):
-        """(centre_y, width, height) of the space below the section label (and above the captions)."""
-        top = self.header.get_bottom()[1] - 0.25 if self.header else 3.7
-        # The bottom strip is kept free for captions (narration on) or for the lines (narration off).
-        bottom = -2.85 if (self.brief["captions"] or not self.brief["narration"]) else -3.7
-        return (top + bottom) / 2, config.frame_width - 1.2, top - bottom
-
-    def _fit(self, grp, smallest_font, what):
-        """Scale grp to fit below the section label. Refuse to shrink text under MIN_FONT."""
-        cy, w, h = self._area()
-        s = min(1.0, w / grp.width, h / grp.height)
-        if smallest_font * s < MIN_FONT:
-            self._gate(("fit", what, round(grp.height, 1)), f"{what}: too much for one screen (text would shrink to "
-                       f"{smallest_font * s:.0f}, minimum {MIN_FONT}). Split it into two.")
-        grp.scale(s).move_to([0, cy, 0])
-        return s
-
-    # -- the frame: question band, picture area, working column (references/manim.md §0d) ----------
-    def ask(self, text, short=None, read=(), font_size=22, dim=0.45):
-        """The question band. The question in full at the top while `read` (its spoken lines) is
-        said, the first line fading it in; then it shrinks to `short` (one or two lines) and dims,
-        and stays for the whole section. area() and column() start below it. Returns it (self.q)."""
-        top_buff = 0.85 if self.header else 0.3
-
-        def band(t):
-            m = t if isinstance(t, Mobject) else wrap_text(t, max_width=config.frame_width - 0.8, font_size=font_size)
-            return self.question(m).to_edge(UP, buff=top_buff)
-
-        full = band(text)
-        if read:
-            for i, line in enumerate(read):
-                with self.voice(line):
-                    if i == 0:
-                        self.play(FadeIn(full), run_time=0.8)
-        else:
-            self.play(FadeIn(full), run_time=0.8)
-        if short is not None:
-            small = band(short).set_opacity(dim)
-            self.play(ReplacementTransform(full, small), run_time=1.0)
-            full = small
-        else:
-            self.play(full.animate.set_opacity(dim), run_time=0.5)
-        self.q = full
-        return full
-
+    # -- the frame: picture area, working column -----------------------------------------------
     def area(self):
-        """The free rectangle for the picture and the working: below the question band (or the
-        section label) and above the caption strip, 0.4 in from the sides. A Region: .left .right
-        .bottom .top .center .width .height, .cols(0.55, 0.45) / .rows(...) to split it, and
-        .column() for a working column inside it."""
-        q = getattr(self, "q", None)
-        if q is not None and q in self.mobjects:
-            top = q.get_bottom()[1] - 0.2
-        else:
-            top = self.header.get_bottom()[1] - 0.25 if self.header else 3.7
-        # 0.1 above the caption strip (-2.85): a label right on the line still touches a two-line caption.
-        bottom = -2.75 if (self.brief["captions"] or not self.brief["narration"]) else -3.6
+        """The free rectangle for the picture and the working: below the section label and above
+        the caption strip, 0.4 in from the sides. A Region: .left .right .bottom .top .center
+        .width .height, .cols(0.55, 0.45) / .rows(...) to split it, and .column() for a working
+        column inside it."""
+        top = self.header.get_bottom()[1] - 0.25 if self.header else 3.7
+        # 0.1 above the caption strip (-2.85): a label right on the line still touches a two-line
+        # caption. Narration off keeps the same strip for the bubbles with no target.
+        bottom = -2.75
         hw = config.frame_width / 2 - 0.4
         return Region(self, -hw, hw, bottom, top)
 
@@ -727,7 +609,7 @@ class LessonScene(VoiceMixin, Scene):
         left-aligned, each by its measured height. A gate when a line would pass the bottom."""
         return Column(self, region or self.area(), gap)
 
-    # -- explanation --------------------------------------------------------
+    # -- bubbles and spoken lines --------------------------------------------------------------
     def _blockers(self, target):
         """What a bubble must not cover: everything on screen except the target's own ancestors."""
         frame_area = config.frame_width * config.frame_height
@@ -751,7 +633,7 @@ class LessonScene(VoiceMixin, Scene):
         return out
 
     def say(self, text, target=None, direction=UP, avoid=None, keep=False, max_width=5.0, hold=None,
-            max_words=None, place_only=False):
+            place_only=False):
         """Pop a bubble, hold it for its reading time, remove it unless keep=True. Returns the bubble.
 
         avoid=None keeps the bubble off everything on screen. Pass a list to choose yourself.
@@ -786,12 +668,6 @@ class LessonScene(VoiceMixin, Scene):
             return None
         if b is None:
             b, hidden = self._make_room(text, target, blockers, max(widths))
-        if isinstance(text, str):
-            words = len(re.sub(r"\$[^$]*\$", " x ", text).split())
-            limit = max_words or MAX_BUBBLE_WORDS
-            if words > limit:
-                self._gate(("long", text[:40]), f"the bubble '{text[:40]}...' holds {words} words. "
-                           f"One bubble is one thought, {limit} words at most: split it.")
         if hidden:                         # dim to nothing in place: the scene's objects stay as they are
             for m in hidden:
                 m.save_state()
@@ -847,25 +723,12 @@ class LessonScene(VoiceMixin, Scene):
         logger.info(f"say: no clear spot for {str(text)[:40]!r}; made room by fading {len(best[1])} object(s)")
         return best
 
-    def define(self, term, meaning, target=None, **say_kwargs):
-        """Say '<term> means <meaning>' and list it under 'Symbols and words' on the revision sheet.
-
-        Use it the first time any symbol or technical word appears.
-        """
-        self._note("term", {"term": term, "meaning": meaning})
-        self._known |= _explains(term)
-        stop = "" if meaning.rstrip()[-1:] in ".!?" else "."
-        return self.say(f"{term} means {meaning}{stop}", target=target, **say_kwargs)
-
     def voice(self, text, explains=(), target=None, direction=UP, **kw):
-        r"""`with self.voice("Spoken line.", explains=[r"\mu"], target=thing):` around the animations
-        it explains. What happens follows the brief:
-          narration on  -> spoken (Kokoro) at the brief's pace, with a caption strip if captions are on;
+        """`with self.voice("Spoken line.", target=thing):` around the animations it explains.
+        What happens follows the brief:
+          narration on  -> spoken (Kokoro, af_heart) with the line in the caption strip;
           narration off -> the same words as a bubble beside `target`, held for its reading time.
-        One lesson source renders either way. explains: symbols this line teaches (symbol gate)."""
-        if explains:
-            self.known(*explains)
-            self._part["explains"] = sorted(set(self._part["explains"]) | set(explains))
+        One lesson source renders either way. `explains` is accepted for old lessons and ignored."""
         if not self.brief["narration"]:
             return _BubbleLine(self, text, target, direction)
         prof = self.brief["profile"]
@@ -874,7 +737,7 @@ class LessonScene(VoiceMixin, Scene):
         if self.brief.get("voice") and "voice" not in kw:
             kw["voice"] = self.brief["voice"]
         inner = super().voice(text, **kw)
-        return _Captioned(self, inner, text) if self.brief["captions"] else inner
+        return _Captioned(self, inner, text)     # narration on means captions on
 
     def _show_caption(self, text):
         cap = wrap_text(re.sub(r"\s+", " ", text), max_width=config.frame_width - 2.0,
@@ -886,8 +749,6 @@ class LessonScene(VoiceMixin, Scene):
             self._gate(("caption", text[:40]), f"the spoken line '{text[:40]}...' needs more than 2 caption lines. "
                        "Split it into two voice() lines.")
         cap.move_to(DOWN * 3.3)
-        for m in cap.get_family():
-            m.edpipe_question = True       # exempt from the prose limit, still checked for overlap
         self._caption = cap
         self.add(cap)
 
@@ -896,121 +757,27 @@ class LessonScene(VoiceMixin, Scene):
             self.remove(self._caption)
             self._caption = None
 
-    def question(self, mob):
-        """Mark a Text/VGroup as the question statement: exempt from the on-screen word limit."""
-        for m in mob.get_family():
-            m.edpipe_question = True
-        return mob
-
-    # -- the visual grammar (references/manim.md §0) ---------------------------------
-    def carry(self, src, dst, color=None, **kw):
-        """A number is born from the picture: a copy of src flies into dst. Returns the animation,
-        so the equation and the picture change in the same play().
-
-        dst takes the quantity's colour: `color`, or src's own fill colour when every filled part of
-        src has the same one (three red balls -> a red 3; a mixed bag -> the count stays white).
-        """
-        if color is None:
-            fills = {p.get_fill_color().to_hex().lower() for p in src.family_members_with_points()
-                     if p.get_fill_opacity() > 0.5}
-            color = fills.pop() if len(fills) == 1 else None
-        if color is not None:
-            dst.set_color(color)
-        if isinstance(dst, TipableVMobject) or isinstance(src, TipableVMobject):
-            # TransformFromCopy pads dst's family to match src's, which leaves an Arrow or Line with
-            # empty parts that crash later (Arrow has no points). A cross-fade between the shapes is safe.
-            return FadeTransform(src.copy(), dst, **kw)
-        return TransformFromCopy(src, dst, **kw)
-
-    def spot(self, mob=None, **kw):
-        """The one highlight: a box that slides from what it marked to `mob`. spot() with no mob
-        removes it. Use it instead of recolouring: colour belongs to the quantities.
-        Returns the animation."""
-        if mob is None:
-            old, self._spot = self._spot, None
-            return FadeOut(old, **kw) if old is not None else Wait(0.01)
-        box = SurroundingRectangle(mob, color=SPOT, buff=0.08, stroke_width=3, corner_radius=0.05)
-        if box.height < 0.45:      # a minus sign or a dot still gets a box you can see
-            box.stretch_to_fit_height(0.45)
-        if box.width < 0.45:
-            box.stretch_to_fit_width(0.45)
-        if self._spot is None:
-            self._spot = box
-            return Create(box, **kw)
-        return Transform(self._spot, box, **kw)
-
-    def wrong(self, mob, mistake=None, **kw):
-        """The tempting wrong move, shown failing: a grey cross over it and it dims. Show the
-        reason it fails ON THE PICTURE in the same voice line. `mistake` (plain words, may hold
-        $maths$) goes on the revision sheet as a trap. Returns the animation."""
-        self._used.add("wrong")
-        if mistake:
-            self.note("mistake", mistake)
-        cross = Cross(mob, stroke_color=CROSS, stroke_width=5, scale_factor=1.05)
-        # On every part as well: wrong(VGroup(a, b)) then a.edpipe_cross must find it.
-        for part in mob.get_family():
-            part.edpipe_cross = cross
-        return AnimationGroup(mob.animate.set_opacity(0.35), Create(cross), **kw)
-
-    def check(self, mob, direction=RIGHT, **kw):
-        """The answer checked against the picture: a tick beside the place where it was confirmed.
-        Put the answer back on the picture first (carry it there), then tick. Returns the animation."""
-        self._used.add("check")
-        tick = MathTex(r"\checkmark", color=ANSWER, font_size=44).next_to(mob, direction, buff=0.15)
-        for part in mob.get_family():
-            part.edpipe_tick = tick
-        return Write(tick, **kw)
-
-    def hold(self, seconds=None):
-        """Silence after a hard result: the viewer looks at it. Call it outside any voice() block."""
-        self._used.add("hold")
-        self.wait(HOLD if seconds is None else seconds)
-
     def tear_down(self):
-        """Section-level gates: time follows difficulty; the board keeps the working."""
+        """Check the last frame, save the spoken lines' timings (for the .srt) and warn about
+        animations running past their line."""
+        self._check_frame()
         name = type(self).__name__
-        if self.NEW is None:
-            self._gate(("budget", "undeclared"), f"{name} does not declare NEW (the new concepts it teaches). "
-                       "Set NEW = [...] on the class, [] for a pure computation or lookup.")
-        else:
-            lo, hi = budget(len(self.NEW))
-            t = self.renderer.time
-            if t > hi:
-                self._gate(("budget", "long"), f"{name} runs {t:.0f}s for {len(self.NEW)} new concept(s): over its "
-                           f"{hi}s budget. Cut what the viewer already knows; easy steps go fast.")
-            elif t < lo:
-                self._gate(("budget", "short"), f"{name} runs {t:.0f}s for {len(self.NEW)} new concept(s): under "
-                           f"{lo}s. A new idea needs several small visual steps, not one bubble.")
         for e in self._voice_log:
             if e["drift"] > MAX_DRIFT:
-                self._gate(("drift", e["text"][:40]), f"{name}: the animations under '{e['text'][:40]}...' run "
-                           f"{e['drift']:.1f}s past the spoken line. Shorten the run_times or say more.")
-        # Beats and transcript for the review loop (scripts/frames.py --beats, references/review.md).
+                msg = (f"{name}: the animations under '{e['text'][:40]}...' run {e['drift']:.1f}s past the "
+                       "spoken line. Shorten the run_times or say more.")
+                print(f"WARNING: {msg}", flush=True)
+                self._part["warnings"].append(msg)
         self._part["voice"] = [{"start": e["start"], "duration": e["duration"], "text": e["text"],
                                 "spoken": not e.get("silent", False),
                                 "voice": e.get("voice"), "speed": e.get("speed")} for e in self._voice_log]
         self._save_part()
-        if self.NEW and not SCRIPT:
-            needed = ("check", "hold") if str(self.NO_WRONG or "").strip() else ("wrong", "check", "hold")
-            missing = [h for h in needed if h not in self._used]
-            if missing:
-                self._gate(("grammar", *missing), f"{name} teaches something new but never calls "
-                           f"{', '.join(m + '()' for m in missing)}. A new idea needs the answer checked on "
-                           "the picture (check), a silent hold after the hard result (hold) and, when a learner "
-                           "would really be tempted by a wrong move, that move shown failing (wrong); if there "
-                           "is none, say why in NO_WRONG = \"...\". See references/storyboard.md.")
-        if isinstance(self, MovingCameraScene) and not self.CAMERA_REASON:
-            self._gate(("camera",), f"{name} is a MovingCameraScene without CAMERA_REASON. Keep the camera "
-                       "still and move the picture, or say why the camera has to move.")
-        if self._wipes > MAX_WIPES:
-            self._gate(("wipes",), f"{name} clears the screen {self._wipes} times (max {MAX_WIPES}). Keep the working "
-                       "on the board; transform the picture into the next step instead of wiping it.")
         super().tear_down()
 
     def clear_screen(self, keep=(), everything=False):
-        """Fade out the board. The question stays (the goal stays on screen) unless everything=True."""
-        self._wipes += 1
-        keep = list(keep) + ([self.header] if self.header else [])
+        """Fade out everything but the section label, the caption strip and `keep`.
+        `everything` is accepted for old lessons and changes nothing."""
+        keep = list(keep) + [m for m in (self.header, self._caption) if m is not None]
         # Everything inside a kept item is kept too: VGroup(chart, label) made just for this call is
         # not on the scene itself, but its parts are.
         kept = {id(f) for k in keep for f in (k.get_family() if hasattr(k, "get_family") else [k])}
@@ -1028,8 +795,7 @@ class LessonScene(VoiceMixin, Scene):
                     self.mobjects[:] = [x for x in self.mobjects if not (id(x) in seen or seen.add(id(x)))]
                     opened = True
                     break
-        gone = [m for m in self.mobjects if id(m) not in kept
-                and (everything or not getattr(m, "edpipe_question", False))]
+        gone = [m for m in self.mobjects if id(m) not in kept]
         # A Line or Arrow always has points of its own (a DashedLine keeps them in its dashes).
         broken = [m for m in gone if any(isinstance(p, TipableVMobject) and not isinstance(p, DashedLine)
                                          and len(p.points) == 0 for p in m.get_family())]
@@ -1037,198 +803,37 @@ class LessonScene(VoiceMixin, Scene):
             # Fading it out would crash ("Arrow has no points"); take it off and report the cause.
             self._gate(("empty", _describe(m)), f"{_describe(m)} holds an Arrow or Line with no points, which crashes "
                        "a fade. It comes from TransformFromCopy(text, arrow) or (arrow, dashed line): use "
-                       "self.carry(src, dst) or FadeTransform(src.copy(), dst) instead.")
+                       "FadeTransform(src.copy(), dst) instead.")
             self.remove(m)
         gone = [m for m in gone if not any(m is b for b in broken)]
-        if everything:
-            self._q_done = True
-            self._spot = None
-        elif self._spot is not None and any(self._spot is m for m in gone):
-            self._spot = None
+        for m in gone:
+            # An updater would keep resetting what the fade changes (always_redraw, a readout): stop it.
+            m.clear_updaters()
         if gone:
             self.play(*[FadeOut(m) for m in gone], run_time=0.5)
 
-    # -- equations ------------------------------------------------------------
-    def steps(self, lines, why, pos=None, font_size=44, keep_all=False, colors=None):
-        """Algebra chain written downwards, one line per step, so before and after are seen together.
+    def readout(self, label, value_fn, decimals=2, font_size=30, color=WHITE):
+        """A live number for motion driven by values: VGroup(MathTex(label), DecimalNumber).
+        The number is set from value_fn() every frame and kept just right of the label, in the same
+        LaTeX type at the same size. A value that rounds to zero shows as 0.00, never -0.00.
+            x_read = self.readout(r"x =", lambda: t.get_value()).next_to(ax, UP)"""
+        lab = MathTex(label, font_size=font_size, color=color)
+        num = DecimalNumber(0, num_decimal_places=decimals, font_size=font_size, color=color)
 
-        For each step: the new line grows out of the old one (matching parts glide down, the spot box
-        marks what changed), a bubble pointing at it says what was done and why, then the old line dims.
-        colors: {tex part: colour} for the lesson's quantities, e.g. {"R": BLUE}: a quantity keeps its
-        colour in every line (colour means "which quantity", never "what just happened").
+        def update(m):
+            v = float(value_fn())
+            m.set_value(0.0 if round(v, decimals) == 0 else v)
+            m.next_to(lab, RIGHT, buff=0.15)
 
-        lines: list of lists of tex parts (split so matching pieces glide), e.g.
-               [[r"2x", "+", "3", "=", "11"], [r"2x", "=", "11", "-", "3"]]
-        why:   one string per step, so len(why) == len(lines) - 1
-        pos:   where the first line goes (default: upper middle)
-        Returns the final MathTex. Earlier lines fade out unless keep_all=True.
-        """
-        if len(lines) < 2 or len(why) != len(lines) - 1:
-            raise ValueError(f"steps: {len(lines)} lines need {len(lines) - 1} reasons, got {len(why)}")
-        made = []
-        for parts in lines:
-            m = MathTex(*parts, font_size=font_size)
-            for tex, col in (colors or {}).items():
-                for p in m:
-                    if p.tex_string.strip() == tex:
-                        p.set_color(col)
-            if m.width > 12.5:
-                if font_size * 12.5 / m.width < MIN_FONT:
-                    self._gate(("steps-long", " ".join(parts)[:40]),
-                               f"steps: line too long to read, split it: {' '.join(parts)[:80]}")
-                m.scale_to_fit_width(12.5)
-            made.append(m)
-
-        def eq_x(m):
-            for p in m:
-                if getattr(p, "tex_string", "").strip() in ("=", r"\approx"):
-                    return p.get_center()[0]
-
-        cur = made[0].move_to(pos if pos is not None else UP * 2.2)
-        self.play(Write(cur))
-        self.wait(1)
-        stack = [cur]
-        for nxt, reason in zip(made[1:], why):
-            nxt.next_to(cur, DOWN, buff=0.4)
-            a, b = eq_x(cur), eq_x(nxt)
-            if a is not None and b is not None:           # line the equals signs up
-                dx = a - b
-                if abs(nxt.get_center()[0] + dx) + nxt.width / 2 < 6.6:
-                    nxt.shift(RIGHT * dx)
-            while nxt.get_bottom()[1] < -1.5 and len(stack) > 1:   # keep room for the bubble
-                old = stack.pop(0)
-                dy = old.get_top()[1] - stack[0].get_top()[1]
-                moving = stack + ([self._spot] if self._spot is not None else [])
-                self.play(FadeOut(old), *[m.animate.shift(UP * dy) for m in moving], run_time=0.5)
-                nxt.shift(UP * dy)
-            seen = {p.tex_string for p in cur}
-            idx = [i for i, p in enumerate(nxt) if p.tex_string not in seen]
-            # The line is written first, so the reason always points at something that is there.
-            self.play(TransformMatchingTex(cur.copy(), nxt), run_time=1.2)
-            if idx:   # one box: round the changed run, or the whole line if the changes are apart
-                run = idx == list(range(idx[0], idx[-1] + 1))
-                self.play(self.spot(VGroup(*[nxt[i] for i in idx]) if run else nxt), run_time=0.4)
-            elif self._spot is not None:
-                self.play(self.spot(), run_time=0.3)
-            self.say(reason, target=nxt, direction=DOWN)
-            self.play(cur.animate.set_opacity(0.4), run_time=0.5)
-            stack.append(nxt)
-            cur = nxt
-        self.wait(1)
-        gone = stack[:-1] if not keep_all else []
-        if self._spot is not None:
-            gone.append(self._spot)
-            self._spot = None
-        if gone:
-            self.play(*[FadeOut(m) for m in gone], run_time=0.5)
-        return cur
-
-    def remember(self, line_tex, meaning):
-        """Boxed memory hook: one formula + its plain meaning. Saved for recap() and the revision sheet.
-
-        line_tex is maths mode; wrap any words in \\text{...}.
-        """
-        self.clear_screen(everything=True)
-        self._note("remember", {"tex": line_tex, "meaning": meaning})
-        tag = Text("REMEMBER", font_size=34, color=ANSWER, weight=BOLD)
-        f = MathTex(line_tex, font_size=48)
-        if f.width > 11:
-            if 48 * 11 / f.width < MIN_FONT:
-                self._gate(("remember-long", line_tex[:40]),
-                           f"remember: formula too long for one hook, split it into two: {line_tex[:60]}")
-            f.scale_to_fit_width(11)
-        m = wrap_text(meaning, max_width=10, font_size=30)
-        grp = VGroup(tag, f, m).arrange(DOWN, buff=0.5)
-        box = SurroundingRectangle(grp, color=ANSWER, buff=0.35, corner_radius=0.15)
-        self._fit(VGroup(grp, box), 30, "remember")
-        self.play(FadeIn(tag), Write(f), FadeIn(m), Create(box))
-        self.wait(read_time(meaning) + 2)
-        self.clear_screen()
-
-    def recap(self, title="REMEMBER"):
-        """Show every remember() hook of the lesson again, two to a screen. Use in the last section."""
-        # Reads the other sections' parts, so render_sections.py runs a section that calls recap()
-        # only after every other section has finished.
-        data = self._load_parts()
-        hooks = [p for scene in sorted(data) for k, p in data[scene] if k == "remember"]
-        if not hooks:
-            raise ValueError("recap: no remember() hooks found. Render the earlier sections first.")
-        for i in range(0, len(hooks), 2):
-            self.clear_screen(everything=True)
-            tag = Text(title, font_size=34, color=ANSWER, weight=BOLD)
-            rows = VGroup()
-            for h in hooks[i:i + 2]:
-                f = MathTex(h["tex"], font_size=44)
-                if f.width > 11:
-                    f.scale_to_fit_width(11)
-                rows.add(VGroup(f, wrap_text(h["meaning"], max_width=10.5, font_size=28, color=GRAY_A))
-                         .arrange(DOWN, buff=0.25))
-            rows.arrange(DOWN, buff=0.7)
-            self._fit(VGroup(tag, rows).arrange(DOWN, buff=0.6), 28, "recap")
-            self.play(FadeIn(tag))
-            for row, h in zip(rows, hooks[i:i + 2]):
-                self.play(FadeIn(row, shift=UP * 0.2), run_time=0.5)
-                self.wait(read_time(h["meaning"]) + 1)
-            self.wait(2)
-        self.clear_screen()
-
-    def method(self, title, steps):
-        """Numbered general method, saved to the revision sheet. steps: list of short strings."""
-        self.clear_screen(everything=True)
-        self._note("method", {"title": title, "steps": list(steps)})
-        t = Text(title, font_size=34, color=ASKED)
-        items = VGroup(*[wrap_text(f"{i}. {s}", max_width=11.5, font_size=28) for i, s in enumerate(steps, 1)])
-        items.arrange(DOWN, aligned_edge=LEFT, buff=0.3)
-        self._fit(VGroup(t, items).arrange(DOWN, buff=0.5), 28, "method")
-        self.play(FadeIn(t))
-        for it, s in zip(items, steps):
-            self.play(FadeIn(it, shift=RIGHT * 0.2), run_time=0.5)
-            self.wait(read_time(s))
-        self.wait(2)
-        self.clear_screen()
-
-    def dots(self, steps, region=None, font_size=24):
-        """The question's dots: its solution as 3-6 named steps in plain words, kept on screen in a
-        narrow region (e.g. area().cols(0.27, 0.73)[0]) while the working runs beside it. Returns a
-        Dots group: play d.show() once, d.at(i) when step i (from 0) starts, d.done() at the end.
-        The list is saved to the revision sheet as this question's method."""
-        steps = list(steps)
-        if not 2 <= len(steps) <= 7:
-            self._gate(("dots", len(steps)), f"dots(): {len(steps)} steps. A question is 3-6 dots, small "
-                       "enough to hold in your head; group steps that are one move.")
-        if not steps:
-            raise ValueError("dots(): give the question's steps, e.g. dots(['find the mean', 'check for t'])")
-        self._note("method", {"title": self.SECTION or type(self).__name__, "steps": steps})
-        r = region or self.area().cols(0.27, 0.73)[0]
-        # Number in its own column, text wrapped beside it: a wrapped step still reads as one item.
-        items = VGroup()
-        for i, s in enumerate(steps, 1):
-            num = Text(f"{i}.", font_size=font_size)
-            body = wrap_text(s, max_width=r.width - 0.35 - num.width - 0.12, font_size=font_size)
-            num.next_to(body, LEFT, buff=0.12).align_to(body, UP)
-            items.add(VGroup(num, body))
-        items.arrange(DOWN, aligned_edge=LEFT, buff=0.32)
-        items.move_to([r.left + 0.35 + items.width / 2, r.top - items.height / 2, 0])
-        if items.get_bottom()[1] < r.bottom - 1e-3:
-            self._gate(("dots-tall", len(steps)), "dots(): the list is taller than its region. Shorten the "
-                       "step names or give the list a taller region.")
-        return Dots(items)
-
-    def note(self, kind, text):
-        """Save a line for the notes gate and the revision sheet. kind: "answer" (a final answer),
-        "cue" (how to recognise the question type), "mistake" (a trap), "toolkit" (an identity or
-        integral the sheet used) or "practice" (a cram variant or a long-road question to try next,
-        with its answer). Text may hold $maths$."""
-        if kind not in NOTE_KINDS:
-            raise ValueError(f"note: kind must be one of {NOTE_KINDS}, got {kind!r}")
-        tex_escape(text)   # fail now, not when the sheet is built
-        self._note(kind, text)
+        update(num)
+        num.add_updater(update)
+        return VGroup(lab, num)
 
     # -- this section's part file -------------------------------------------------
-    # media/parts/<lesson>/<Section>.json holds what one section produced: its revision notes, the
-    # symbols its define() calls explain, and its gate faults. Each section writes only its own
-    # part, so sections can render at the same time. render_sections.py merges the parts into
-    # <lesson>_notes.json and <lesson>_layout.txt.
+    # media/parts/<lesson>/<Section>.json holds what one section produced: its label, its gate
+    # faults, its warnings and its spoken lines' timings. Each section writes only its own part, so
+    # sections can render at the same time. render_sections.py merges the parts into
+    # <lesson>_layout.txt (the GATES FAILED list) and <lesson>_voice.json.
     def _parts_dir(self):
         return os.path.join("media", "parts", self.lesson)
 
@@ -1238,62 +843,6 @@ class LessonScene(VoiceMixin, Scene):
         with open(path + ".tmp", "w", encoding="utf-8") as f:
             json.dump(self._part, f, indent=1, ensure_ascii=False)
         os.replace(path + ".tmp", path)
-
-    def _load_parts(self):
-        """Notes of every other section that has a part: {section: [[kind, payload], ...]}."""
-        out = {}
-        if os.path.isdir(self._parts_dir()):
-            for name in sorted(os.listdir(self._parts_dir())):
-                if name.endswith(".json") and name[:-5] != type(self).__name__:
-                    with open(os.path.join(self._parts_dir(), name), encoding="utf-8") as f:
-                        out[name[:-5]] = json.load(f)["notes"]
-        return out
-
-    def _note(self, kind, payload):
-        if [kind, payload] not in self._part["notes"]:
-            self._part["notes"].append([kind, payload])
-            if kind == "term":
-                self._part["explains"] = sorted(set(self._part["explains"]) | _explains(payload["term"]))
-            self._save_part()
-
-
-class Dots(VGroup):
-    """The dot list from scene.dots(): every step visible but dim, a pointer on the current one, the
-    finished ones kept readable. The pointer is a small grey triangle, never a colour."""
-
-    def __init__(self, items):
-        super().__init__(items)
-        self.items = items
-        self.pointer = Triangle(fill_color=GRAY_B, fill_opacity=1, stroke_width=0).scale(0.08).rotate(-PI / 2)
-        self.pointer.next_to(items[0], LEFT, buff=0.12)
-        self.current = None
-
-    def show(self, **kw):
-        """All steps appear, dim: the viewer sees the whole road before the first step."""
-        self.items.set_opacity(0.45)
-        return FadeIn(self.items, **kw)
-
-    def at(self, i, **kw):
-        """Step i (from 0) starts: it brightens and the pointer moves beside it."""
-        anims = [self.items[i].animate.set_opacity(1.0)]
-        if self.current is not None and self.current != i:
-            anims.append(self.items[self.current].animate.set_opacity(0.7))
-        target = self.pointer.copy().next_to(self.items[i], LEFT, buff=0.12)
-        if self.current is None:
-            self.pointer.move_to(target)
-            anims.append(FadeIn(self.pointer))
-        else:
-            anims.append(self.pointer.animate.move_to(target))
-        self.current = i
-        return AnimationGroup(*anims, **kw)
-
-    def done(self, **kw):
-        """The end: every step full strength, the pointer gone. This is what the viewer takes away."""
-        anims = [self.items.animate.set_opacity(1.0)]
-        if self.current is not None:
-            anims.append(FadeOut(self.pointer))
-        self.current = None
-        return AnimationGroup(*anims, **kw)
 
 
 class Region:
@@ -1418,7 +967,7 @@ class _BubbleLine:
         self.bubble = None
         if self.target is not None:        # beside what it explains, if there is a clear spot
             self.bubble = sc.say(self.text, target=self.target, direction=self.direction, keep=True, hold=0,
-                                 max_words=MAX_SPOKEN_BUBBLE_WORDS, max_width=6.0, place_only=True)
+                                 max_width=6.0, place_only=True)
         if self.bubble is None:            # else in the strip kept free at the bottom
             sc._show_caption(self.text)
         self.line = self._Line(sc, read_time(self.text))

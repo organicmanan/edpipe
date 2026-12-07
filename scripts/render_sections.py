@@ -12,7 +12,9 @@ How many run at once: EDPIPE_JOBS, else the smaller of (logical cores - 2) and w
 allows. The limit is machine-wide: several builds running at the same time share the same slots
 ($EDPIPE_HOME/slots), so ten lessons building together do not start a hundred processes.
 
-A section that calls recap() reads the other sections' notes, so it runs after all the others.
+Each section writes media/parts/<lesson>/<Section>.json (edpipe_kit): {"section": label,
+"gates": [{"msg": ...}], "warnings": [...], "voice": [{"start", "duration", "text", ...}]}.
+Other keys are ignored.
 Exit code: 0 all sections ran, 1 at least one section failed (its log tail is printed).
 """
 import json
@@ -28,7 +30,9 @@ import time
 here = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, here)
 HOME = os.environ.get("EDPIPE_HOME") or os.path.join(os.path.expanduser("~"), ".edpipe")
-WORKER_GB = 0.45        # one section process peaks near 0.36 GB at 720p (measured), plus headroom
+# Peak memory of one section process, plus headroom (measured: 0.36 GB at 720p, 0.56 at 1080p,
+# 1.72 at 4K).
+WORKER_GB = {"-ql": 0.45, "-qm": 0.45, "-qh": 0.7, "-qk": 2.0}
 
 
 def free_memory_gb():
@@ -82,11 +86,12 @@ def trim_parsed_svgs(folder, cap_gb=1.0, keep_gb=0.7):
             pass
 
 
-def job_count():
+def job_count(quality="-qm"):
     if os.environ.get("EDPIPE_JOBS"):
         return max(1, int(os.environ["EDPIPE_JOBS"]))
     cores = os.cpu_count() or 4
-    return max(1, min(cores - 2, int(free_memory_gb() * 0.8 / WORKER_GB)))
+    per = WORKER_GB.get(quality, max(WORKER_GB.values()))
+    return max(1, min(cores - 2, int(free_memory_gb() * 0.8 / per)))
 
 
 class Slots:
@@ -134,7 +139,7 @@ def section_sources(path):
 
 
 def drop_old_parts(lesson, sections):
-    """Parts of sections that no longer exist go before anything runs: recap() reads the folder."""
+    """Parts of sections that no longer exist go before anything runs."""
     folder = os.path.join("media", "parts", lesson)
     if os.path.isdir(folder):
         for name in os.listdir(folder):
@@ -143,32 +148,27 @@ def drop_old_parts(lesson, sections):
 
 
 def merge(lesson, sections):
-    """Parts -> <lesson>_notes.json and <lesson>_layout.txt, in viewing order."""
+    """Parts -> <lesson>_layout.txt (gate defects), <lesson>_warnings.txt and <lesson>_voice.json,
+    in viewing order."""
     folder = os.path.join("media", "parts", lesson)
-    notes, gates, known, voice = {}, [], set(), {}
+    gates, warnings, voice = [], [], {}
     for s in sorted(sections):
         path = os.path.join(folder, s + ".json")
         if not os.path.exists(path):
             continue
         with open(path, encoding="utf-8") as f:
             part = json.load(f)
-        if part["notes"]:
-            notes[s] = part["notes"]
-        for g in part["gates"]:
-            # A symbol is only a fault if no earlier section explained it.
-            if g.get("symbol") is None or g["symbol"] not in known:
-                gates.append(g["msg"])
-        known |= set(part["explains"])
+        for g in part.get("gates") or []:
+            gates.append(g["msg"] if isinstance(g, dict) else str(g))
+        for w in part.get("warnings") or []:
+            warnings.append(w["msg"] if isinstance(w, dict) else str(w))
         if part.get("voice"):
             voice[s] = part["voice"]
-    if notes:
-        with open(f"{lesson}_notes.json", "w", encoding="utf-8") as f:
-            json.dump(notes, f, indent=1, ensure_ascii=False)
-    elif os.path.exists(f"{lesson}_notes.json"):
-        os.remove(f"{lesson}_notes.json")
-    # Per-section beats (start, duration) and spoken lines: the review loop's beats + transcript.
+    # Per-section spoken lines with their times (the background voice warm-up reads them).
     with open(f"{lesson}_voice.json", "w", encoding="utf-8") as f:
         json.dump(voice, f, indent=1, ensure_ascii=False)
+    with open(f"{lesson}_warnings.txt", "w", encoding="utf-8") as f:
+        f.write("".join(w + "\n" for w in warnings))
     with open(f"{lesson}_layout.txt", "w", encoding="utf-8") as f:
         f.write("".join(g + "\n" for g in gates))
 
@@ -207,7 +207,7 @@ def main():
             if time.time() - os.path.getmtime(path) > 6 * 3600:
                 shutil.rmtree(path, ignore_errors=True)
     trim_parsed_svgs(os.path.join(os.environ.get("EDPIPE_CACHE") or os.path.join(HOME, "cache"), "svgmob"))
-    slots, lock, failed, took =Slots(job_count()), threading.Lock(), [], {}
+    slots, lock, failed, took = Slots(job_count(quality)), threading.Lock(), [], {}
 
     def run(section):
         if mode == "render":
@@ -244,10 +244,7 @@ def main():
             t.join()
 
     drop_old_parts(lesson, sections)
-    late = [s for s in todo if re.search(r"\.recap\(", sources.get(s, ""))]
-    run_all([s for s in todo if s not in late])
-    if late and (mode == "check" or not failed):   # a check reports every section in one run
-        run_all(late)
+    run_all(todo)
     if took:
         print(f"{mode} time per section: " + ", ".join(f"{s} {took[s]:.0f}s" for s in sections if s in took),
               flush=True)

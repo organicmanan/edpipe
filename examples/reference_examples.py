@@ -4,7 +4,7 @@ Render all (from the folder holding this file, with the skill's scripts/ on PYTH
   mac/linux:  PYTHONPATH=<skill>/scripts ~/.edpipe/venv/bin/python -m manim -ql -a reference_examples.py
   Windows:    PYTHONPATH="<skill>\\scripts" "$USERPROFILE/.edpipe/venv/Scripts/python.exe" -m manim -ql -a reference_examples.py
 Each scene shows one raw Manim pattern; copy from here instead of guessing.
-In a lesson, use LessonScene and its helpers (see two_red_balls.py); they place and time things for you.
+In a lesson, use LessonScene and its helpers (see value_motion.py); they place and time things for you.
 """
 
 from manim import *

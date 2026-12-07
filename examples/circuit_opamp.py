@@ -1,16 +1,13 @@
-"""Gold-standard example: the inverting op-amp amplifier. Raw Manim 0.22.1.
+"""Example: the inverting op-amp amplifier. Raw Manim 0.22.1.
 
-Read this for: an op-amp drawn from a Polygon with named pins, the virtual short shown as a picture
+Shows: an op-amp drawn from a Polygon with named pins, the virtual short shown as a picture
 (not a sentence), KCL shown as one stream of dots that has nowhere else to go, node colour that
 follows node voltage, and a waveform pair plotted from the solution file while the circuit reacts.
 
-Render:  manim -ql examples/circuit_opamp.py InvertingAmp
+Render:  cd examples && python -m manim -ql circuit_opamp.py InvertingAmp
 Every number comes from circuit_opamp_solution.py. Nothing numeric is typed here.
-
-Conventions used in every beat below:
-  # SAY:  the spoken line for the beat (a voice module replaces these comments later)
-  # WHY:  the teaching principle the beat serves
-Colour is a thread: a node's colour is its voltage (vcolor): red positive, blue negative, ZERO_C
+`# SAY:` comments hold the narration for the code below them; this scene is silent.
+Colours: a node's colour is its voltage (vcolor): red positive, blue negative, ZERO_C
 for 0 V. Current is always I_C. The same colours are used in every equation and on the waveforms.
 """
 import os
@@ -94,16 +91,14 @@ def flow_dots(path, speed, n=9, color=I_C):
 
 class InvertingAmp(Scene):
     def construct(self):
-        # ---- beat 1: the question -----------------------------------------------------------
+        # ---- 1: the question ----------------------------------------------------------------
         # SAY: "In this inverting amplifier the input resistor is ten kilohms and the feedback
         #       resistor is forty-seven kilohms. The op-amp is ideal. Find V out when V in is half a volt."
-        # WHY: the exam question is on screen within five seconds; no teaser.
         question = Text(f"Ideal op-amp, Rin = {T['RIN']} kΩ, Rf = {T['RF']} kΩ. Find Vout when Vin = {T['VIN']} V.",
                         font_size=28).to_edge(UP, buff=0.25)
         self.play(FadeIn(question), run_time=0.8)
 
-        # ---- beat 2: draw the actual circuit ------------------------------------------------
-        # WHY: draw the real circuit; labels arrive with the part they name.
+        # ---- 2: draw the actual circuit -----------------------------------------------------
         yN, yF = 1.25, 2.35                                    # height of the inverting node / the feedback path
         op = opamp([-1.0, 0.8, 0])
         IN, N, OUT = np.array([-6.2, yN, 0]), np.array([-3.5, yN, 0]), np.array([0.3, 0.8, 0])
@@ -120,17 +115,14 @@ class InvertingAmp(Scene):
         l_rf = MathTex(rf"{T['RF']}\,\text{{k}}\Omega", font_size=30).next_to(rf, UP, buff=0.12)
         l_vin = MathTex(rf"{T['VIN']}\,\text{{V}}", font_size=32, color=VIN_C).next_to(d_in, UP, buff=0.15)
         l_vout = MathTex(r"V_{out}=\,?", font_size=32).next_to(d_out, UP, buff=0.2).shift(RIGHT * 0.25)
-        parts = VGroup(op[0], rin, rf, w_in, w_fb, w_out, w_gnd, gnd)       # stroke-only: dim with set_stroke
-        labels = VGroup(l_rin, l_rf, l_vin, l_vout, d_in, d_n, d_out, op[1], op[2])   # filled: dim with set_fill
         self.play(Create(op), Create(rin), Create(rf), Create(w_in), Create(w_fb), Create(w_out),
                   Create(w_gnd), Create(gnd), run_time=2)
         self.play(FadeIn(d_in), FadeIn(d_n), FadeIn(d_out), FadeIn(l_rin), FadeIn(l_rf), FadeIn(l_vin), FadeIn(l_vout), run_time=0.7)
         self.wait(3)
 
-        # ---- beat 3: the hard idea, in small steps: the virtual short ----------------------
+        # ---- 3: the virtual short ----------------------------------------------------------
         # SAY: "Start at the two input pins. The plus pin is wired straight to ground: zero volts."
-        # WHY: one focus at a time. Everything except the two input pins is dimmed.
-        focus_keep = VGroup(op[0], w_gnd, gnd)
+        # Everything except the two input pins is dimmed.
         self.play(VGroup(rin, rf, w_in, w_fb, w_out).animate.set_stroke(opacity=0.25),
                   VGroup(l_rin, l_rf, l_vin, l_vout, d_in, d_out).animate.set_fill(opacity=0.25),
                   question.animate.set_fill(opacity=0.35), run_time=0.7)
@@ -141,7 +133,7 @@ class InvertingAmp(Scene):
 
         # SAY: "The output is fed back to the minus pin. With that feedback, an ideal op-amp moves
         #       its output until the two pins sit at the same voltage."
-        # WHY: the cause (feedback) is shown as motion along the feedback path before the result.
+        # Dots run along the feedback path before the result appears.
         self.play(VGroup(rf, w_fb).animate.set_stroke(opacity=1), run_time=0.4)
         fb_path = wire([-0.4, 0.8, 0], [-0.4, yF, 0], [N[0], yF, 0], N, op.inv())
         self.play(ShowPassingFlash(fb_path.copy().set_stroke(I_C, 7), time_width=0.4), run_time=1.6)
@@ -152,7 +144,7 @@ class InvertingAmp(Scene):
 
         # SAY: "So the minus pin is at zero volts too, although nothing connects it to ground.
         #       That is the virtual short."
-        # WHY: the node takes the ground's colour: colour carries the meaning "this is 0 V".
+        # The node takes the ground colour (0 V).
         n_wire = wire(N, op.inv()).set_color(ZERO_C)
         l_n = MathTex(r"0\,\text{V}", font_size=30, color=ZERO_C).next_to(d_n, DOWN, buff=0.18)
         self.play(d_n.animate.set_color(ZERO_C), op[1].animate.set_color(ZERO_C), FadeIn(n_wire), FadeIn(l_n), run_time=0.9)
@@ -165,7 +157,6 @@ class InvertingAmp(Scene):
         self.wait(1.5)
 
         # SAY: "Second ideal rule: no current flows into the op-amp's inputs."
-        # WHY: the second rule gets its own mark on the pin it is about, at the moment it matters.
         cross = Cross(scale_factor=0.13, stroke_color=RED, stroke_width=5).move_to(op.inv() + LEFT * 0.3)
         l_cross = MathTex(r"0\,\text{A}", font_size=28, color=RED).next_to(cross, UP, buff=0.12)
         self.play(Create(cross), FadeIn(l_cross), run_time=0.7)
@@ -174,10 +165,10 @@ class InvertingAmp(Scene):
                   VGroup(rin, w_in, w_out).animate.set_stroke(opacity=1),
                   VGroup(l_rin, l_rf, l_vin, l_vout, d_in, d_out).animate.set_fill(opacity=1), run_time=0.7)
 
-        # ---- beat 4: KCL at the inverting node, numbers first ------------------------------
+        # ---- 4: KCL at the inverting node, numbers first -----------------------------------
         # SAY: "Now the resistor on the left has half a volt on one side and zero on the other.
         #       Ohm's law: fifty microamps."
-        # WHY: numbers first; each value keeps its colour from the circuit.
+        # Each value keeps its colour from the circuit.
         e2 = MathTex(r"I", r"=", r"\frac{" + T["VIN"] + r"\,\text{V}", r"-", r"0}{" + T["RIN"] + r"\,\text{k}\Omega}",
                      r"=", T["I"] + r"\,\mu\text{A}", font_size=34)
         e2[0].set_color(I_C); e2[6].set_color(I_C); e2[2][0:4].set_color(VIN_C)
@@ -186,9 +177,9 @@ class InvertingAmp(Scene):
 
         # SAY: "At the minus node that current cannot enter the op-amp. Its only way out is
         #       through the feedback resistor. The same fifty microamps flows through both."
-        # WHY: KCL as a picture: one stream of dots, one speed (set by the solved current), one path.
+        # One stream of dots, its speed set by the solved current.
         K = 1.2 / float(I_IN)                                   # scene units per second per amp
-        i_now = ValueTracker(float(I_IN))                       # the current the dots show (changes in beat 6)
+        i_now = ValueTracker(float(I_IN))                       # the current the dots show (changes in step 6)
         path = wire(IN, N, [N[0], yF, 0], [-0.4, yF, 0], [-0.4, 0.8, 0])
         dots = flow_dots(path, lambda: K * i_now.get_value())
         self.play(FadeIn(dots), run_time=0.5)
@@ -201,7 +192,7 @@ class InvertingAmp(Scene):
 
         # SAY: "That current drops fifty microamps times forty-seven kilohms across R f, starting
         #       from zero volts and going down. V out is minus two point three five volts."
-        # WHY: the output node takes its solved colour at the moment its value is found.
+        # The output node takes its solved colour.
         e4 = MathTex(r"V_{out}", r"=", r"0", r"-", T["I"] + r"\,\mu\text{A}", r"\times", T["RF"] + r"\,\text{k}\Omega",
                      r"=", T["VOUT"] + r"\,\text{V}", font_size=34).next_to(e3, DOWN, buff=0.35).set_x(col_x)
         e4[0].set_color(VOUT_C); e4[2].set_color(ZERO_C); e4[4].set_color(I_C); e4[8].set_color(VOUT_C)
@@ -210,10 +201,9 @@ class InvertingAmp(Scene):
         self.play(Transform(l_vout, new_vout), d_out.animate.set_color(VOUT_C), w_out.animate.set_color(VOUT_C), run_time=0.8)
         self.wait(2)
 
-        # ---- beat 5: the same picture with symbols -----------------------------------------
+        # ---- 5: the same picture with symbols ----------------------------------------------
         # SAY: "Do it again with symbols. The current is V in over R in. V out is minus that
         #       current times R f. So the gain is minus R f over R in: here, minus four point seven."
-        # WHY: symbols only after the numbers; the general result is boxed, the working stays above.
         e5 = MathTex(r"V_{out}", r"=", r"-\frac{R_f}{R_{in}}", r"V_{in}", r"=", T["GAIN"], r"V_{in}", font_size=36)
         e5[0].set_color(VOUT_C); e5[3].set_color(VIN_C); e5[6].set_color(VIN_C)
         e5.next_to(e4, DOWN, buff=0.45).set_x(col_x)
@@ -222,12 +212,12 @@ class InvertingAmp(Scene):
         self.play(Create(box), run_time=0.5)
         self.wait(2.5)
 
-        # ---- beat 6: a sine goes in; the solution's functions draw both waveforms ----------
+        # ---- 6: a sine goes in; the solution's functions draw both waveforms ---------------
         # SAY: "Now feed in a half-volt sine wave. The output is the same wave, four point seven
         #       times bigger and upside down. Watch the circuit: when the input is positive the
         #       output is negative, the current reverses with it, and the minus pin never leaves zero."
-        # WHY: motion only where change is the idea: node colours follow the node voltages and the
-        #      dots follow the current, all driven by the same time value as the two curves.
+        # Node colours follow the node voltages and the dots follow the current, all driven by
+        # the same time value as the two curves.
         ax = Axes(x_range=[0, 2 * PERIOD_MS, 0.5], y_range=[-3, 3, 1], x_length=6.2, y_length=2.7, tips=False,
                   axis_config={"include_numbers": True, "font_size": 24, "stroke_width": 2}).move_to([-3.0, -2.2, 0])
         ax_l = VGroup(MathTex(r"t\;(\text{ms})", font_size=26).next_to(ax.x_axis.get_end(), UR, buff=0.1),

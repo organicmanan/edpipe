@@ -3,6 +3,44 @@
 Newest first. Each entry says what changed, whether you need to do anything, and whether lessons
 you already made still build. Written to be read by people and by AI agents relaying an update.
 
+## 2.0.0
+- **Tooling only.** The cram and long-road teaching rules are removed. The skill no longer has an
+  arc, a storyboard, a hard-step recipe, `NEW`, `check`/`hold`/`wrong`, a critique agent, review
+  rounds, a learner record or a revision sheet. You give the question and how to teach it, per
+  question; the agent follows that and asks when it is unclear. The last rule-based release is the
+  git tag `v1.5.0-cram`.
+- **Two-question setup:** 720p, 1080p or 4K (both 60 fps), and narration on (Kokoro `af_heart`, captions)
+  or off (lines shown as on-screen text). The brief is just `{"quality": ..., "narration": ...}`; old fields (pace,
+  voice, videos, only, captions, baseline, goal, mode) are ignored. One speaking pace, one video
+  per lesson.
+- **Workflow:** toolchain check, the two questions, read the material, solution script, lesson,
+  `--check` until the gates pass, a `-ql` draft, your notes, the final render.
+- **Motion driven by values** (`references/manim.md`): a `ValueTracker` drives `always_redraw` or
+  an updater, indexing arrays the solution script saves with `edpipe_trace.save(...)`
+  (`scripts/edpipe_trace.py`, new); the lesson reads them with `self.trace()`. A changed trace
+  re-renders.
+- **Gates trimmed to layout:** cut off by the frame or over the section label, text touching
+  text, a line through a label, text under size 22, a bubble covering anything, a spoken line over
+  2 caption lines or anything in the caption strip. Animations running past their line now print a
+  warning instead of failing.
+- **Removed gates:** `NEW`, the question shown and never removed, `check`/`hold`, symbols before
+  `define`/`known`/`explains`, `=` before a rounded decimal, the number gate, word caps on bubbles
+  and Text, screen wipes, `CAMERA_REASON`.
+- **Removed kit helpers:** `ask`, `question`, `define`, `known`, `steps`, `remember`, `recap`,
+  `method`, `note`, `wrong`, `check`, `hold`, `spot`, `carry`, notes and parts saving, `set_pace`,
+  `CHANGED`, `NOTE_KINDS`. `voice(..., explains=...)` is still accepted and ignored.
+- **Removed scripts:** `edpipe_fill.py`, `edpipe_learner.py`, `make_revision_sheet.py`,
+  `frames.py`. **Removed build flags:** `--script`, `--fill`, `--sheet`, `--pages`. Kept:
+  `-ql|-qm|-qh|-qk`, `--check`, `--all`.
+- **Removed docs:** `references/storyboard.md`, `references/review.md`,
+  `references/benchmark.md`, `bench/`, `docs/v4-design/`, `docs/woo-study/`. `references/manim.md`
+  keeps the tested Manim notes and drops the teaching parts.
+- **Examples:** `two_red_balls` is replaced by `value_motion` (a point and its tangent ride
+  y = sin x with a live slope readout, then the area under it grows), built on `LessonScene`.
+- **Action needed:** none to update; a 1.5 `learner/` folder is still moved out of the skill by the
+  installer. Lessons that call a removed helper (`define`, `check`, `hold`, `ask`, ...) no longer
+  build: delete those calls or replace them with plain Manim.
+
 ## 1.5.0
 - **Two modes, picked by the learner: Cram and Long road** (`SKILL.md`, `references/storyboard.md`).
   - **Cram** ("exam tomorrow"): the material can be sheets, previous-year questions, a theory PPT

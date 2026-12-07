@@ -1,4 +1,4 @@
-"""Gold-standard example: how a GPU multiplies two matrices. Raw Manim 0.22.1 (MovingCameraScene).
+"""Example: how a GPU multiplies two matrices. Raw Manim 0.22.1 (MovingCameraScene).
 
 Render:  cd examples && python -m manim -ql gpu_matmul.py GPUMatMul
 Shape:   the real 4x4 product on screen -> one CPU core fills C cell by cell (64 steps) ->
@@ -9,7 +9,7 @@ Every number comes from gpu_matmul_solution.py: the matrices, the product, each 
 sum after every lockstep step, and the read counts (simulated there, not derived by hand).
 
 The matrices stay on screen for the whole video; the camera only leaves them for the hardware dive.
-  # SAY: narration for the beat that follows      # WHY: the teaching principle the beat serves
+`# SAY:` comments hold the narration for the code below them; this scene is silent.
 """
 from manim import *
 import numpy as np
@@ -69,10 +69,9 @@ class GPUMatMul(MovingCameraScene):
         frame = self.camera.frame
         frame.save_state()
 
-        # ---- Beat 1: the question, with real numbers ----------------------------------------
+        # ---- 1: the question, with real numbers ---------------------------------------------
         # SAY: "How does a GPU multiply two matrices? Here are two real ones, four by four. We need
         #       all sixteen numbers of C."
-        # WHY: the question and the actual data are on screen inside five seconds; no teaser.
         question = Text("How does a GPU multiply two matrices?", font_size=32).to_edge(UP, buff=0.18)
         a_cells, a_nums = grid(A, [-5.4, Y_MAT, 0], C_A)
         b_cells, b_nums = grid(B, [-2.5, Y_MAT, 0], C_B)
@@ -83,10 +82,9 @@ class GPUMatMul(MovingCameraScene):
         self.play(FadeIn(question), FadeIn(a_cells, a_nums, b_cells, b_nums, c_cells, ops, names), run_time=1.2)
         self.wait(2.5)
 
-        # ---- Beat 2: one CPU core, one cell at a time ---------------------------------------
+        # ---- 2: one CPU core, one cell at a time --------------------------------------------
         # SAY: "One cell of C is one row of A times one column of B. Top-left: one times two, plus
         #       two times one, plus zero times zero, plus one times three. Seven. Four multiply-adds."
-        # WHY: numbers first: the rule is shown on one concrete cell before any symbol appears.
         cpu = VGroup(Square(1.1, color=WHITE, stroke_width=3), Text("1 CPU core", font_size=24))
         cpu.arrange(DOWN, buff=0.15).move_to([-5.6, -2.0, 0])
         parts = ["C_{00}", "="]
@@ -105,7 +103,7 @@ class GPUMatMul(MovingCameraScene):
 
         # SAY: "A single core does exactly that, sixteen times over, one cell after another.
         #       Sixty-four steps, in a queue."
-        # WHY: routine repetition runs fast; the counter, not the viewer's patience, carries the cost.
+        # The counter carries the repeated steps, so they run fast.
         for n in range(1, CELLS):
             i, j = divmod(n, N)
             self.play(rbox.animate.move_to(VGroup(*[a_cells[x] for x in row(i)])),
@@ -114,10 +112,10 @@ class GPUMatMul(MovingCameraScene):
         assert cpu_n.get_value() == CPU_STEPS
         self.wait(1)
 
-        # ---- Beat 3: what a GPU actually is (camera dive) ------------------------------------
+        # ---- 3: what a GPU actually is (camera dive) -----------------------------------------
         # SAY: "A GPU does not have one fast core. It has thousands of small ones. Wipe C and do it
         #       again, the GPU's way."
-        # WHY: the CPU box itself becomes the GPU, so the comparison is one picture changing.
+        # The CPU box itself becomes the GPU.
         gpu = gpu_block([-3.65, -2.25, 0])
         outline, gpu_label, sms = gpu
         self.play(FadeOut(c_nums), FadeOut(rbox), FadeOut(cbox),
@@ -126,7 +124,7 @@ class GPUMatMul(MovingCameraScene):
 
         # SAY: "Zoom in. The chip is a grid of streaming multiprocessors. Each one runs a crowd of
         #       threads and has a small, fast, shared memory of its own."
-        # WHY: the camera move IS the explanation of scale: block, then SM, then one thread.
+        # Camera: block, then SM, then one thread.
         sm = sms[1]
         threads, mem = sm[1], sm[2]
         z1 = 3.0 / frame.width
@@ -139,7 +137,6 @@ class GPUMatMul(MovingCameraScene):
 
         # SAY: "Closer: one thread. It is tiny, and its whole job is one cell of C. This thread owns
         #       C zero-zero: row zero of A times column zero of B. The sum we just did by hand."
-        # WHY: symbols arrive only now, on the thing that executes them, after the numbers.
         th = threads[0]
         z2 = 0.45 / 14.222
         note = VGroup(Text("thread (0,0)", font_size=30),
@@ -154,19 +151,18 @@ class GPUMatMul(MovingCameraScene):
         self.wait(2.5)
 
         # SAY: "Back out. Sixteen cells, sixteen threads: each thread takes one cell."
-        # WHY: the threads physically fly onto the cells they own; ownership is seen, not stated.
+        # The threads fly onto the cells they own.
         self.play(Restore(frame), FadeOut(note), outline.animate.set_stroke(width=3),
                   sms.animate.set_stroke(width=1.2), th.animate.set_fill(C_C, 0.45).set_stroke(width=1.2), run_time=2)
         owners = VGroup(*[threads[n].copy() for n in range(CELLS)])
         self.play(LaggedStart(*[owners[n].animate.replace(c_cells[n]).set_fill(C_C, 0.18).set_stroke(C_C, 2)
                                 for n in range(CELLS)], lag_ratio=0.06), run_time=2)
 
-        # ---- Beat 4: lockstep (the hard idea: four small steps) ------------------------------
+        # ---- 4: lockstep ---------------------------------------------------------------------
         # SAY: "The threads run as a warp: all sixteen execute the same instruction at the same
         #       moment. Step one: every thread multiplies its entry from column zero of A by its entry
         #       from row zero of B. Our thread adds one times two."
-        # WHY: the worked line from the CPU beat stays on the board; each lockstep step underlines
-        #      the term thread (0,0) is adding, so the new idea hangs on the old numbers.
+        # The CPU's worked line stays; each lockstep step underlines the term thread (0,0) adds.
         acc = VGroup(*[Integer(0, font_size=28, color=C_C).move_to(c_cells[n]) for n in range(CELLS)])
         gpu_line, gpu_n = counter(f"{CELLS} threads, steps:", 2.0, C_C)
         k_a, k_b = box(a_cells, col(0), C_A), box(b_cells, row(0), C_B)
@@ -174,27 +170,27 @@ class GPUMatMul(MovingCameraScene):
         for k in range(N):
             under = Underline(VGroup(work[2 + 4 * k], work[3 + 4 * k], work[4 + 4 * k]), color=C_C, buff=0.08)
             new = [Integer(int(PARTIAL[k][n // N][n % N]), font_size=28, color=C_C).move_to(c_cells[n]) for n in range(CELLS)]
-            pace = 1.4 if k == 0 else 0.8          # the first step is the idea; the rest are repeats
+            step_time = 1.4 if k == 0 else 0.8          # the first step is the idea; the rest are repeats
             self.play(k_a.animate.move_to(VGroup(*[a_cells[x] for x in col(k)])),
-                      k_b.animate.move_to(VGroup(*[b_cells[x] for x in row(k)])), Create(under), run_time=pace * 0.6)
+                      k_b.animate.move_to(VGroup(*[b_cells[x] for x in row(k)])), Create(under), run_time=step_time * 0.6)
             self.play(*[Transform(acc[n], new[n]) for n in range(CELLS)],
                       threads.animate(rate_func=there_and_back).set_fill(C_C, 1.0),
                       owners.animate(rate_func=there_and_back).set_fill(C_C, 0.7),
-                      ChangeDecimalToValue(gpu_n, k + 1), run_time=pace)
+                      ChangeDecimalToValue(gpu_n, k + 1), run_time=step_time)
             self.play(FadeOut(under), run_time=0.25)
             if k == 0:
                 self.wait(1)
         assert gpu_n.get_value() == GPU_STEPS
         # SAY: "Four steps, and all of C is done. Not sixty-four in a queue: four, side by side."
-        # WHY: the two counters sit one above the other so the comparison needs no extra words.
+        # The two counters sit one above the other.
         self.play(FadeOut(k_a), FadeOut(k_b), Circumscribe(VGroup(cpu_line, gpu_line), color=C_C))
         self.wait(1.5)
 
-        # ---- Beat 5: the real bottleneck is memory -------------------------------------------
+        # ---- 5: the real bottleneck is memory ------------------------------------------------
         # SAY: "But there is a catch. A and B live in global memory, far from the threads, and slow.
         #       Every thread fetched four numbers of A and four of B: one hundred and twenty-eight
         #       slow reads, and most of them fetch a number some neighbour also fetched."
-        # WHY: a count from the simulation, shown on the data being read, motivates the next idea.
+        # The read count comes from the simulation.
         reads_line, reads_n = counter("global reads:", 1.4)
         self.play(FadeIn(reads_line))
         self.play(ChangeDecimalToValue(reads_n, NAIVE_READS),
@@ -205,7 +201,7 @@ class GPUMatMul(MovingCameraScene):
         # SAY: "The fix is tiling. Group the threads into two-by-two blocks. One block needs only a
         #       two-by-two tile of A and a two-by-two tile of B at a time. Copy those eight numbers
         #       once into the SM's shared memory."
-        # WHY: draw the actual memory: numbers visibly travel from the matrices into shared memory.
+        # Numbers travel from the matrices into shared memory.
         tile_line, tile_n = counter(f"with {TILE}x{TILE} tiles:", 0.8, C_MEM)
         s_title = Text("shared memory of one SM", font_size=24, color=C_MEM).move_to([3.3, -0.85, 0])
         sa_cells, _ = grid(np.zeros((TILE, TILE)), [0.9, -1.85, 0], C_A)
@@ -235,7 +231,7 @@ class GPUMatMul(MovingCameraScene):
 
         # SAY: "Now the reuse. This one number of A, read once, feeds two threads: the two in its
         #       row. This one number of B feeds the two in its column. One slow read, two uses."
-        # WHY: the saving is drawn as arrows on the picture: one source, two consumers.
+        # Arrows show the reuse: one source, two consumers.
         arrows = VGroup(
             *[Arrow(sa_cells[0].get_center(), blk_cells[j].get_center(), color=C_A, buff=0.2, stroke_width=4) for j in row(0, TILE)],
             *[Arrow(sb_cells[0].get_center(), blk_cells[i].get_center(), color=C_B, buff=0.2, stroke_width=4) for i in col(0, TILE)])
@@ -246,16 +242,16 @@ class GPUMatMul(MovingCameraScene):
 
         # SAY: "Second phase: the next tile of A, the next tile of B, eight more reads, and this
         #       block's four cells are finished. Sixteen slow reads instead of thirty-two."
-        # WHY: the same move repeated once at normal speed confirms the pattern before speeding up.
-        def phase(bi, bj, ph, pace):
+        # One phase at normal speed, then the rest fast.
+        def phase(bi, bj, ph, step_time):
             a_idx, b_idx, c_idx = tiles(bi, bj, ph)
             fresh = VGroup(*[a_nums[x].copy() for x in a_idx], *[b_nums[x].copy() for x in b_idx])
             done = (bi * (N // TILE) + bj) * PHASES + ph + 1          # phases finished so far
             self.play(Transform(t_a, box(a_cells, a_idx, C_A)), Transform(t_b, box(b_cells, b_idx, C_B)),
-                      Transform(t_c, box(c_cells, c_idx, C_C)), run_time=pace * 0.5)
+                      Transform(t_c, box(c_cells, c_idx, C_C)), run_time=step_time * 0.5)
             self.play(*[fresh[n].animate.move_to(slots[n]) for n in range(len(fresh))], FadeOut(held),
                       ChangeDecimalToValue(tile_n, done * READS_PER_PHASE),
-                      blk_cells.animate(rate_func=there_and_back).set_fill(C_C, 0.9), run_time=pace)
+                      blk_cells.animate(rate_func=there_and_back).set_fill(C_C, 0.9), run_time=step_time)
             return fresh
 
         self.play(FadeOut(arrows))
@@ -263,7 +259,6 @@ class GPUMatMul(MovingCameraScene):
         self.wait(1)
 
         # SAY: "The other three blocks do the same, on their own tiles."
-        # WHY: already understood, so it runs fast; only the counter and the moving outlines matter.
         self.play(others.animate.set_opacity(1), run_time=0.5)
         for bi in range(N // TILE):
             for bj in range(N // TILE):
@@ -276,7 +271,7 @@ class GPUMatMul(MovingCameraScene):
         #       tile width. Real GPUs use tiles of sixteen or thirty-two, and cut slow reads by that
         #       much. Many small threads in lockstep, fed from shared memory: that is how a GPU
         #       multiplies matrices."
-        # WHY: end on the two measured numbers, drawn to scale, not on a slogan.
+        # Bars drawn to scale from the two measured numbers.
         self.play(FadeOut(t_a), FadeOut(t_b), FadeOut(t_c), FadeOut(reuse), FadeOut(blk_tag))
         unit = 4.4 / NAIVE_READS
         bars = VGroup()

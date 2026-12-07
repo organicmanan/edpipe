@@ -1,4 +1,4 @@
-"""Turn plain text with optional $maths$ into safe LaTeX. Used by the kit and the revision sheet."""
+"""Turn plain text with optional $maths$ into safe LaTeX. Used by the kit."""
 import re
 
 _TEXT = {"\\": r"\textbackslash{}", "&": r"\&", "%": r"\%", "#": r"\#", "_": r"\_",

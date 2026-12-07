@@ -7,9 +7,8 @@ Prints the .py files beside the lesson that it imports (what a render snapshot m
 
 A section's fingerprint covers: its own source, everything in the file outside the sections
 (imports, helpers, constants), the .py files beside the lesson that it imports (the solution
-script, a shared header), the kit, the brief, the quality, and the define()/known()/remember() lines
-of every earlier section (the symbol gate and recap() in a later section depend on them). Change any
-of these and the section renders again.
+script, a shared header), the kit, the solution's trace, the brief's narration switch and the
+quality. Change any of these and the section renders again.
 """
 import ast
 import hashlib
@@ -56,25 +55,24 @@ base = hashlib.sha256(quality.encode())
 base.update("\n".join(l for i, l in enumerate(lines) if i not in inside).encode())
 for p in local_deps(path) + [os.path.join(here, "edpipe_kit.py"), os.path.join(here, "edpipe_tex.py"),
                    os.path.join(here, "edpipe_fast.py"), os.path.join(here, "edpipe_voice.py"),
-                   os.path.join(here, "edpipe_brief.py")]:
+                   os.path.join(here, "edpipe_brief.py"), os.path.join(here, "edpipe_trace.py")]:
     with open(p, "rb") as f:
         base.update(f.read())
-# The brief's pace, narration, captions and voice change every section. Its other fields (mode,
-# goal, which videos, which questions) change no frame, so they must not force a re-render.
-brief = os.path.splitext(os.path.abspath(path))[0] + "_brief.json"
-if os.path.exists(brief):
-    import json
-    with open(brief, encoding="utf-8") as f:
-        b = json.load(f)
-    base.update(json.dumps({k: b.get(k) for k in ("pace", "narration", "captions", "voice")},
-                           sort_keys=True).encode())
+# The solution's trace (lessons/<id>_trace.json) drives what is drawn: a change re-renders.
+# build_video.sh runs the solution first when the trace is older than it, or missing.
+trace = os.path.splitext(os.path.abspath(path))[0] + "_trace.json"
+if os.path.exists(trace):
+    with open(trace, "rb") as f:
+        base.update(f.read())
+# Narration on or off changes every section (voice + captions, or the lines shown as text). The quality is
+# already in the hash; any other key in the brief changes no frame.
+sys.path.insert(0, here)
+import edpipe_brief  # noqa: E402
+base.update(json.dumps({"narration": edpipe_brief.load(path)["narration"],
+                        "voice_env": os.environ.get("EDPIPE_VOICE", "")}).encode())  # "off" = silent
 
-earlier = ""
 for n in sections:
-    body = "\n".join(lines[n.lineno - 1:n.end_lineno])
     h = base.copy()
-    h.update(earlier.encode())
-    h.update(body.encode())
+    h.update("\n".join(lines[n.lineno - 1:n.end_lineno]).encode())
     print(n.name, h.hexdigest()[:16])
-    earlier += "\n".join(l.strip() for l in body.splitlines() if "define(" in l or "known(" in l or "remember(" in l) + "\n"
 

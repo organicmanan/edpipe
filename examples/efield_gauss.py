@@ -1,14 +1,13 @@
-"""Gold-standard example: field lines of two point charges -> counting lines -> Gauss's law. Raw Manim 0.22.1.
+"""Example: field lines of two point charges -> counting lines -> Gauss's law. Raw Manim 0.22.1.
 
 Render:  cd examples && python -m manim -ql efield_gauss.py EFieldGauss
 Shape:   question + the two charges -> the real field lines (integrated, not sketched) ->
-         a closed surface, count lines out and in -> repeat for three more surfaces (faster each time)
+         a closed surface, count lines out and in -> repeat for three more surfaces
          -> the table shows net lines = 8 x enclosed charge -> flux = q/eps0, with numbers.
 Every number comes from efield_gauss_solution.py: the field-line points, each crossing point, each
 count and each flux. The RK4 field-line integrator lives there too (`field_line`, ~20 lines) because
 the counts are computed from the very lines that are drawn; copy-adapt it for any charge layout.
-
-  # SAY: narration for the beat that follows      # WHY: the teaching principle the beat serves
+`# SAY:` comments hold the narration for the code below them; this scene is silent.
 """
 from manim import *
 import numpy as np
@@ -49,11 +48,10 @@ def charge_mob(q, pos):
 
 class EFieldGauss(Scene):
     def construct(self):
-        # ---- Beat 1: the question, and the actual charges -----------------------------------
+        # ---- 1: the question, and the actual charges ----------------------------------------
         # SAY: "Two point charges, plus two nanocoulombs and minus one, four centimetres apart.
         #       What is the net electric flux through a closed surface around the positive charge?
         #       Around the negative one? Around both? Around neither?"
-        # WHY: the exam question is on screen inside five seconds; no teaser, no analogy.
         strip = Rectangle(width=14.3, height=0.95, fill_color=BLACK, fill_opacity=1, stroke_width=0).to_edge(UP, buff=0)
         question = MathTex(rf"\text{{Charges }}{Q_NC[0]:+d}\text{{ nC and }}{Q_NC[1]:+d}\text{{ nC, 4 cm apart. "
                            r"Net flux through a closed surface around each? both? neither?}", font_size=34)
@@ -66,11 +64,11 @@ class EFieldGauss(Scene):
         self.play(FadeIn(question), FadeIn(charges, scale=0.6), run_time=1.2)
         self.wait(3)
 
-        # ---- Beat 2: the real field lines ---------------------------------------------------
+        # ---- 2: the real field lines --------------------------------------------------------
         # SAY: "Draw the field. Lines start on positive charge. We draw eight lines for every
         #       nanocoulomb, so sixteen leave the plus two. Each line just follows the field arrow
         #       from point to point."
-        # WHY: draw the actual thing: these are integrated curves, so counting them later is honest.
+        # These are integrated curves, so the counts match the drawing.
         lines = VGroup(*[line_mob(pts) for pts, _ in LINES])
         legend = Text(f"{LINES_PER_NC} lines per nC", font_size=24, color=C_LINE).move_to([-5.6, -3.6, 0])
         legend.add_background_rectangle(color=BLACK, opacity=0.85, buff=0.08).set_z_index(3)
@@ -79,7 +77,7 @@ class EFieldGauss(Scene):
 
         # SAY: "The minus one can only take eight of them. The other eight never come back: they
         #       run off to infinity."
-        # WHY: one focus at a time: only the eight captured lines light up, the rest dim.
+        # Only the eight captured lines light up; the rest dim.
         caught = VGroup(*[l for l, (_, end) in zip(lines, LINES) if end is not None])
         free = VGroup(*[l for l, (_, end) in zip(lines, LINES) if end is None])
         assert len(caught) == N_END_NEG and len(free) == N_ESCAPE and len(lines) == N_LINES
@@ -96,7 +94,7 @@ class EFieldGauss(Scene):
             ("net", WHITE, COLS["net"]), ("q (nC)", WHITE, COLS["q"])]]).set_z_index(5)
         self.play(FadeIn(panel), FadeIn(heads), lines.animate.set_stroke(opacity=0.7))
 
-        def count(name, title, y, pace):
+        def count(name, title, y, step_time):
             """Draw one closed surface, pop a dot at every crossing while the two counters tick."""
             centre, radius, q_enc = SURFACES[name]
             surf = DashedVMobject(Circle(radius=S * radius, color=C_SURF, stroke_width=5), num_dashes=36).move_to(M(centre))
@@ -111,7 +109,7 @@ class EFieldGauss(Scene):
                 row[2].set_value(n_in).move_to([COLS["inn"], y, 0]).set_z_index(5)
                 dot = Dot(M(pt), radius=0.085, color=C_POS if sign > 0 else C_NEG).set_z_index(2)
                 dots.add(dot)
-                self.play(FadeIn(dot, scale=3), run_time=pace)
+                self.play(FadeIn(dot, scale=3), run_time=step_time)
             assert (n_out, n_in) == COUNTS[name]
             net = Integer(NET[name], font_size=32, include_sign=NET[name] != 0).move_to([COLS["net"], y, 0])
             q = Integer(q_enc, font_size=32, include_sign=q_enc != 0).move_to([COLS["q"], y, 0])
@@ -122,28 +120,25 @@ class EFieldGauss(Scene):
             self.play(surf.animate.set_stroke(opacity=0.25), dots.animate.set_opacity(0.25), run_time=0.5)   # dim, do not erase
             return VGroup(row, net, q)
 
-        # ---- Beat 3: first surface, slowly (this is the new idea) ----------------------------
+        # ---- 3: first surface, slowly --------------------------------------------------------
         # SAY: "Wrap a closed surface around the plus two. Count every line that crosses it going
         #       out... sixteen. Coming in: none. Net: sixteen out, and inside sits plus two."
-        # WHY: time follows difficulty: the first count is slow, one crossing at a time.
+        # First surface: one crossing at a time.
         r1 = count("plus", "around +", 1.9, 0.28)
 
-        # ---- Beat 4: the other surfaces, faster ----------------------------------------------
+        # ---- 4: the other surfaces -----------------------------------------------------------
         # SAY: "Around the minus one: eight lines, all going in. Net minus eight; inside, minus one."
-        # WHY: same move, already understood, so it runs at twice the speed.
+        # The same count at twice the speed.
         r2 = count("minus", "around -", 1.3, 0.14)
         # SAY: "Now one big surface around both. Ten cross outwards, but two of those loop back in.
         #       Net eight; inside, plus two minus one is plus one."
-        # WHY: the case that breaks naive counting (lines that leave and return) gets its own beat.
         r3 = count("both", "both", 0.7, 0.14)
         # SAY: "And a surface with no charge inside: whatever enters, leaves. Net zero."
-        # WHY: the zero case shows the rule is about what is enclosed, not about nearby charge.
         r4 = count("none", "neither", 0.1, 0.2)
 
-        # ---- Beat 5: read the rule off the table --------------------------------------------
+        # ---- 5: read the rule off the table -------------------------------------------------
         # SAY: "Look down the last two columns. Net lines is always eight times the enclosed charge.
         #       The shape of the surface never mattered, only what is inside."
-        # WHY: the law is read off numbers the viewer watched being counted, before any symbol.
         rule = Line([2.1, -0.35, 0], [6.8, -0.35, 0], color=GREY_D, stroke_width=1.5).set_z_index(5)
         boxes = VGroup(*[SurroundingRectangle(VGroup(r[1], r[2]), color=C_SURF, buff=0.08, stroke_width=2)
                          for r in (r1, r2, r3, r4)]).set_z_index(5)
@@ -157,7 +152,6 @@ class EFieldGauss(Scene):
         # SAY: "Net lines through a surface is what physicists call flux. The eight was our drawing
         #       choice; nature's constant is one over epsilon nought. Flux equals enclosed charge
         #       over epsilon nought. That is Gauss's law."
-        # WHY: numbers first, then the same sentence in symbols, sitting directly under it.
         law = MathTex(r"\Phi", "=", r"\frac{q_{\text{enc}}}{\varepsilon_0}", font_size=38).move_to([4.45, -1.6, 0]).set_z_index(5)
         law[2].set_color(C_SURF)
         self.play(FadeOut(boxes), TransformFromCopy(l1, law))
@@ -166,7 +160,7 @@ class EFieldGauss(Scene):
         # SAY: "So the answers. Around the plus two: two nanocoulombs over epsilon nought, about two
         #       hundred and twenty-six newton metres squared per coulomb. Around the minus one: minus
         #       one hundred and thirteen. Around both: plus one hundred and thirteen. Neither: zero."
-        # WHY: end on the asked-for numbers, each beside the row it came from.
+        # Each answer sits beside the row it came from.
         answers = VGroup(*[
             MathTex(rf"\Phi_{{\text{{{label}}}}}", "=", rf"{FLUX[name]:+.1f}" if FLUX[name] else "0",
                     r"\ \mathrm{N\,m^2/C}", font_size=28)

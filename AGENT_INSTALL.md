@@ -14,9 +14,7 @@ Ask the user before anything that needs admin rights, a password, or a sign-in; 
 
 ## 2. git and curl
 - `git --version` and `curl --version`. The repository is public: no GitHub account is needed to
-  install. Syncing the learner's reviews and owned ideas (`scripts/edpipe_learner.py`) pushes to
-  the repo the skill was cloned from, which needs write access to it (for example, your own fork, given to the installer as
-  `EDPIPE_REPO`). Without it, they stay on this machine.
+  install.
   If git is missing: macOS `xcode-select --install`, Windows `winget install Git.Git`.
 
 ## 3. System dependencies
@@ -43,33 +41,38 @@ The last line must be `edpipe: toolchain OK`. If a line starts with `missing:`, 
 
 ## 5. Prove it works: build the bundled lesson
 ```bash
-mkdir -p ~/edpipe-test/lessons && cp ~/.edpipe/skill/examples/two_red_balls*.py ~/edpipe-test/lessons/
+mkdir -p ~/edpipe-test/lessons && cp ~/.edpipe/skill/examples/value_motion*.py ~/edpipe-test/lessons/
 cd ~/edpipe-test
-~/.edpipe/skill/scripts/build_video.sh lessons/two_red_balls.py --check
-~/.edpipe/skill/scripts/build_video.sh lessons/two_red_balls.py -ql
+(. ~/.edpipe/skill/scripts/_env.sh; PYTHONPATH=~/.edpipe/skill/scripts "$EDPIPE_PY" lessons/value_motion_solution.py)
+~/.edpipe/skill/scripts/build_video.sh lessons/value_motion.py --check
+~/.edpipe/skill/scripts/build_video.sh lessons/value_motion.py -ql
 ```
-Expect `GATES: passed` from both, then `VIDEO: .../videos/two_red_balls.mp4` (about 2 minutes,
-narrated, captioned, 3 chapters). A second run of the last command must print
+The first line after the copy runs the solution, which writes `lessons/value_motion_trace.json`.
+Expect `GATES: passed` from both builds, then `VIDEO: .../videos/value_motion.mp4` (narrated,
+captioned, one chapter per section). A second run of the last command must print
 `RENDER: nothing changed` within a few seconds. Report the render time and the video path. If
 anything fails, read the printed error, fix the cause (usually a missing system dependency), and
 retry; report what you changed.
 
 ## 6. Learn the skill
 Read, in this order, and keep them in mind for every edpipe request:
-1. `~/.edpipe/skill/SKILL.md`: the questions to ask first, the workflow, the rules, the gates.
-2. `~/.edpipe/skill/references/manim.md` §0: the teaching and visual style.
-3. `~/.edpipe/skill/examples/two_red_balls.py`: a whole lesson, every beat with its `# WHY:`.
-4. Skim `~/.edpipe/skill/references/storyboard.md` and `review.md`.
+1. `~/.edpipe/skill/SKILL.md`: the two questions to ask, the workflow, the gates, the commands.
+2. `~/.edpipe/skill/references/manim.md`: the lesson kit, motion driven by values, and tested
+   Manim notes.
+3. `~/.edpipe/skill/examples/value_motion.py` and its `_solution.py`: a whole lesson.
+
+edpipe has no teaching rules. For each video the user gives the question and how to teach it;
+follow that exactly, and ask when it is unclear.
 
 Then tell the user, in at most five lines:
 - that edpipe is installed and tested
-- what you will ask before each video: the mode (Cram or Long road), the material, render and voice, one video or one per question, pace, and a few tiny check questions on what they already know
-- that they can start with "cram: <sheet>" or "long road: <topic>"
+- that they give the question and how they want it taught
+- the two questions you will ask: 720p, 1080p or 4K, and narration on or off
+- that you send a quick draft first, fix it from their notes, then render the final
 
 Tell them to restart the agent if the skill does not show up in its skill list.
 
 ## Updating later
 When a command prints a line starting with `UPDATE:`, follow `SKILL.md` → Updates: tell the user
 what changed (from `CHANGELOG.md`) and ask; on yes, re-run the command in step 4 (it updates the
-skill and the manim-turbo it pins), then `setup.sh --check`. The update keeps the learner's files: their
-`learner/` commits are replayed on top of it.
+skill and the manim-turbo it pins), then `setup.sh --check`.

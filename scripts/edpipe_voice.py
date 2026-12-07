@@ -556,7 +556,7 @@ def _check() -> int:
 
 
 def warm(voice_json: str) -> int:
-    """Synthesise, ahead of the render, every spoken line a --check (or --script) run recorded in
+    """Synthesise, ahead of the render, every spoken line a --check run recorded in
     <lesson>_voice.json, into the same cache the render reads. Run detached by build_video.sh; one
     warm at a time per machine (a second one exits: the next check starts another)."""
     lock = cache_dir() / ".warm.lock"

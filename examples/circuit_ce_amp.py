@@ -1,17 +1,14 @@
-"""Gold-standard example: voltage-divider-biased common-emitter amplifier. Raw Manim 0.22.1.
+"""Example: voltage-divider-biased common-emitter amplifier. Raw Manim 0.22.1.
 
-Read this for: a multi-part circuit built from ~10-line helpers with named terminals, a DC solve
-written beside the picture, and the hard step done slowly: the SAME drawing turns into its
-small-signal model (capacitors -> wires, VCC -> ground, BJT -> r_pi + g_m*v_pi source) by
-ReplacementTransform of matching parts, with g_m shown as the slope of the transistor's curve at Q.
+Shows: a multi-part circuit built from ~10-line helpers with named terminals, a DC solve written
+beside the picture, and the same drawing turned into its small-signal model (capacitors -> wires,
+VCC -> ground, BJT -> r_pi + g_m*v_pi source) by ReplacementTransform of matching parts, with g_m
+drawn as the slope of the transistor's curve at Q.
 
-Render:  manim -ql examples/circuit_ce_amp.py CommonEmitter
+Render:  cd examples && python -m manim -ql circuit_ce_amp.py CommonEmitter
 Every number comes from circuit_ce_amp_solution.py. Nothing numeric is typed here.
-
-Conventions used in every beat below:
-  # SAY:  the spoken line for the beat (a voice module replaces these comments later)
-  # WHY:  the teaching principle the beat serves
-Colour is a thread: IB_C base current / v_pi / r_pi, IC_C collector current, GM_C the slope g_m and
+`# SAY:` comments hold the narration for the code below them; this scene is silent.
+Colours: IB_C base current / v_pi / r_pi, IC_C collector current, GM_C the slope g_m and
 the dependent source, V_C node voltages, GND_C anything at (AC) ground, OUT_C the output.
 """
 import os
@@ -107,16 +104,15 @@ def k(name):
 
 class CommonEmitter(Scene):
     def construct(self):
-        # ---- beat 1: the question -----------------------------------------------------------
+        # ---- 1: the question ----------------------------------------------------------------
         # SAY: "For this common-emitter amplifier, beta is one hundred and V B E is point seven
         #       volts. Find the operating point, then the voltage gain."
-        # WHY: the exam question is on screen within five seconds; no teaser.
         question = Text(f"CE amplifier, β = {T['beta']}, VBE = {T['VBE']} V. Find IB, IC, VCE and the gain.",
                         font_size=26).to_edge(UP, buff=0.25)
         self.play(FadeIn(question), run_time=0.8)
 
-        # ---- beat 2: draw the actual circuit ------------------------------------------------
-        # WHY: the real circuit, with named points so every wire attaches to a terminal.
+        # ---- 2: draw the actual circuit -----------------------------------------------------
+        # Named points, so every wire attaches to a terminal.
         TOP, BOT = 2.5, -2.9
         B, C, E = P(-5.2, 0.1), P(-3.5, 1.0), P(-3.5, -0.8)
         VIN, OUT, TAP = P(-6.7, 0.1), P(-1.6, 1.0), P(-3.5, -1.1)
@@ -154,7 +150,7 @@ class CommonEmitter(Scene):
         # ================= PART A: the DC operating point (routine, so it moves fast) ========
         # SAY: "First the operating point. At DC a capacitor is an open circuit, so the input,
         #       the load and the bypass capacitor drop out."
-        # WHY: one focus at a time: what plays no part at DC is dimmed, not erased.
+        # Parts unused at DC are dimmed, not removed.
         X, top = 3.35, 2.75                                   # centre and top of the working column
         tag = Text("DC: capacitors are open", font_size=26).move_to(P(X, top))
         self.play(ac_parts.animate.set_stroke(opacity=0.2), ac_labels.animate.set_fill(opacity=0.2),
@@ -162,7 +158,6 @@ class CommonEmitter(Scene):
 
         # SAY: "The divider sets the base. Its Thevenin voltage is two point six three volts,
         #       behind eight point two five kilohms."
-        # WHY: numbers first; the two resistors flash as their numbers are used.
         d1 = tex(rf"V_{{TH}} = {T['VCC']}\times\frac{{{T['R2']}}}{{{T['R1']}+{T['R2']}}} = {T['VTH']}\,\text{{V}}"
                  rf"\qquad R_{{TH}} = {T['R1']}\parallel{T['R2']} = {k('RTH')}", 28).move_to(P(X, 2.0))
         self.play(Indicate(VGroup(r1, r2), color=V_C, scale_factor=1.05), FadeIn(d1), run_time=1.2)
@@ -170,7 +165,7 @@ class CommonEmitter(Scene):
 
         # SAY: "Walk the base loop: Thevenin voltage, minus point seven across the junction,
         #       then the emitter resistor, which carries beta plus one times the base current."
-        # WHY: the loop being summed is traced on the picture while its equation appears.
+        # The summed loop is traced on the picture while its equation appears.
         loop = wire(P(-5.2, BOT), B, P(-4.0, 0.1), P(-3.5, -0.45), E, P(-3.5, BOT))
         d2 = tex(rf"I_B = \frac{{V_{{TH}}-V_{{BE}}}}{{R_{{TH}}+(\beta+1)R_E}} = "
                  rf"\frac{{{T['VTH']}-{T['VBE']}}}{{{T['RTH']}\,\text{{k}}+{T['bRE']}\,\text{{k}}}} = {T['IB']}\,\mu\text{{A}}", 28)
@@ -179,14 +174,13 @@ class CommonEmitter(Scene):
         self.wait(1.5)
 
         # SAY: "Collector current is beta times that: one point seven seven milliamps."
-        # WHY: a trivial step gets one fast line.
         d3 = tex(rf"I_C = \beta I_B = {T['beta']}\times{T['IB']}\,\mu\text{{A}} = {T['IC']}\,\text{{mA}}", 28).move_to(P(X, 0.2))
         d3[0][0:2].set_color(IC_C); d3[0][-6:].set_color(IC_C)
         self.play(FadeIn(d3), run_time=0.7)
 
         # SAY: "Here are those currents, to scale. The collector stream is fast. The divider is
         #       slower. The base current is a hundred times smaller: its dots hardly move."
-        # WHY: motion carries the numbers: every dot speed is K times a solved current.
+        # Every dot speed is K times a solved current.
         K = 1.6 / float(IC)                                    # scene units per second per amp
         dots_c = flow_dots(wire(P(-3.5, TOP), P(-3.5, BOT)), lambda: K * float(IC), n=7, color=IC_C)
         dots_d = flow_dots(wire(P(-5.2, TOP), P(-5.2, BOT)), lambda: K * float(I_R1), n=7, color=V_C)
@@ -197,7 +191,7 @@ class CommonEmitter(Scene):
         # SAY: "Those currents set the node voltages. Emitter: one point seven nine volts.
         #       Collector: fifteen minus the drop in R C, six point six nine. So V C E is four
         #       point nine volts: comfortably in the active region."
-        # WHY: each voltage is written on its node at the moment it is found.
+        # Each voltage is written on its node.
         d4 = VGroup(tex(rf"V_E = {T['IE']}\,\text{{mA}}\times{k('RE')} = {T['VE']}\,\text{{V}}", 28),
                     tex(rf"V_C = {T['VCC']}-{T['IC']}\,\text{{mA}}\times{k('RC')} = {T['VC']}\,\text{{V}}", 28))
         d4.arrange(DOWN, buff=0.25).move_to(P(X, -0.75))
@@ -216,7 +210,7 @@ class CommonEmitter(Scene):
         # ================= PART B: the small-signal model (the hard idea: small steps) =======
         # SAY: "Now the gain. A small signal rides on top of that operating point, and we only
         #       care about the changes. Keep the answer; clear the DC working."
-        # WHY: the board keeps the result (it slides to the top); only finished scratch work leaves.
+        # The result slides to the top; the scratch work fades.
         for d in (dots_c, dots_d, dots_b):
             d.clear_updaters()
         self.play(FadeOut(VGroup(tag, d1, d2, d3, d4, d5, n_e, n_c, dots_c, dots_d, dots_b)),
@@ -224,7 +218,7 @@ class CommonEmitter(Scene):
 
         # SAY: "For changes, three things happen to the picture. One: the capacitors are big, so
         #       they pass the signal like plain wire."
-        # WHY: the SAME drawing morphs; nothing is redrawn from scratch.
+        # The same mobjects morph; nothing is redrawn.
         tag_ac = Text("AC: capacitors are wires", font_size=26).move_to(P(X, 1.9))
         self.play(ac_parts.animate.set_stroke(opacity=1), ac_labels.animate.set_fill(opacity=1), FadeIn(tag_ac), run_time=0.6)
         self.play(Transform(c1, wire(c1.a(), c1.b())), Transform(c2, wire(c2.a(), c2.b())),
@@ -233,7 +227,7 @@ class CommonEmitter(Scene):
 
         # SAY: "Two: the supply never changes, so for changes it is zero volts. The top rail
         #       becomes ground."
-        # WHY: colour carries the meaning: the rail takes the ground colour.
+        # The rail takes the ground colour.
         tag2 = Text("VCC is fixed: AC ground", font_size=26).next_to(tag_ac, DOWN, buff=0.25)
         gnd_top = ground(P(-2.5, TOP))
         self.play(rail.animate.set_color(GND_C), FadeIn(gnd_top), FadeIn(tag2),
@@ -241,7 +235,7 @@ class CommonEmitter(Scene):
         self.wait(1)
 
         # SAY: "Three: the bypass capacitor is now a wire around R E, so the emitter is at ground too."
-        # WHY: the shorted resistor is dimmed, and the emitter's new path to ground lights up.
+        # The shorted resistor dims; the emitter's new path to ground lights up.
         e_path = wire(E, TAP, P(-2.6, -1.1), P(-2.6, BOT), color=GND_C)
         tag3 = Text("RE is shorted out", font_size=26).next_to(tag2, DOWN, buff=0.25)
         self.play(re.animate.set_stroke(opacity=0.2), l_re.animate.set_fill(opacity=0.2), Create(e_path), FadeIn(tag3), run_time=1.2)
@@ -251,7 +245,6 @@ class CommonEmitter(Scene):
         # SAY: "That leaves the transistor. What does it do with a small change in base voltage?
         #       Here is its curve: collector current against base-emitter voltage. Q sits at
         #       point seven volts, one point seven seven milliamps."
-        # WHY: before any symbol, the model is grounded in the device's own curve at the solved Q.
         rest = VGroup(r1, r2, rc, rl, w_in, w_out, c1, c2)
         rest_l = VGroup(l_r1, l_r2, l_rc, l_rl, l_vin, l_vout, d_in, d_out)
         self.play(FadeOut(VGroup(tag_ac, tag2, tag3)), rest.animate.set_stroke(opacity=0.3), rest_l.animate.set_fill(opacity=0.3), run_time=0.7)
@@ -275,14 +268,13 @@ class CommonEmitter(Scene):
 
         # SAY: "Wiggle the base voltage by a few millivolts. The collector current wiggles with
         #       it, in step, and much more strongly."
-        # WHY: change is the idea, so this is animated: one tracker moves the point and both read-offs.
+        # One tracker moves the point and both read-offs.
         for target, rt in ((0.006, 0.9), (-0.006, 1.6), (0.006, 1.6), (0.0, 0.9)):
             self.play(dv.animate.set_value(target), run_time=rt, rate_func=smooth)
 
         # SAY: "Over a wiggle that small, the curve is just its tangent line. The slope of that
         #       line is called g m. For an exponential, the slope is the current divided by the
         #       thermal voltage: seventy point seven milliamps per volt."
-        # WHY: g_m is defined as a visible slope first, then given its number, then its formula.
         tangent = Line(ax.c2p(v0 - 0.022, i0 - float(GM) * 0.022), ax.c2p(v0 + 0.022, i0 + float(GM) * 0.022), color=GM_C, stroke_width=4)
         l_slope = tex(r"\text{slope } g_m", 26, GM_C).next_to(tangent.get_end(), DOWN, buff=0.12)
         self.play(Create(tangent), FadeIn(l_slope), run_time=1)
@@ -294,8 +286,7 @@ class CommonEmitter(Scene):
         # SAY: "So for small signals the collector is a current source: it pulls g m times the
         #       base-emitter signal, whatever the collector voltage is. Watch the transistor's
         #       output side become exactly that."
-        # WHY: the transistor's own parts morph into the model's parts, so the student sees
-        #      which piece of the device each piece of the model stands for.
+        # The transistor's own sub-parts morph into the model's parts.
         top_d, bot_d = P(-3.5, 0.5), P(-3.5, -0.3)
         diamond = Polygon(top_d, P(-3.1, 0.1), bot_d, P(-3.9, 0.1), color=GM_C, stroke_width=SW)
         arrow = Line(P(-3.5, 0.32), P(-3.5, -0.12), color=GM_C, stroke_width=SW).add_tip(tip_length=0.14, tip_width=0.14)
@@ -308,7 +299,7 @@ class CommonEmitter(Scene):
         # SAY: "And the input side? The base current is the collector current over beta, so the
         #       base draws a current proportional to its own voltage. That is just a resistor,
         #       r pi: beta over g m, one point four one kilohms. The signal across it is v pi."
-        # WHY: the second half of the model gets its own step; the base lead itself becomes r_pi.
+        # The base lead itself becomes r_pi.
         rp = resistor(P(-4.6, 0.1), P(-4.6, -0.8), color=IB_C, n=4, amp=0.11, body=0.5)
         rp_grp = VGroup(wire(B, P(-4.6, 0.1)), rp, wire(P(-4.6, -0.8), E))
         self.play(ReplacementTransform(q.base, rp_grp), run_time=1.6)
@@ -322,14 +313,13 @@ class CommonEmitter(Scene):
 
         # ---- the gain, read off the morphed picture -----------------------------------------
         # SAY: "Now read the gain off the picture. The emitter is at ground, so v pi is simply v in."
-        # WHY: back to the whole circuit; each line of working points at the part it uses.
         self.play(rest.animate.set_stroke(opacity=1), rest_l.animate.set_fill(opacity=1), run_time=0.6)
         g1 = tex(r"v_\pi = v_{in}", 30).move_to(P(1.2, -1.45)); g1[0][0:2].set_color(IB_C)
         self.play(Indicate(rp, color=IB_C, scale_factor=1.15), FadeIn(g1), run_time=1)
 
         # SAY: "The source's current has two ways to ground: up through R C to the grounded rail,
         #       and across through R L. Two resistors side by side: three point two kilohms."
-        # WHY: the parallel pair is shown as two highlighted paths from one node to the same ground.
+        # The parallel pair: two highlighted paths from one node to the same ground.
         g2 = tex(rf"R_C\parallel R_L = {T['RC']}\parallel{T['RL']} = {k('RLOAD')}", 30).move_to(P(4.6, -1.45))
         self.play(rc.animate.set_color(OUT_C), rl.animate.set_color(OUT_C), l_rc.animate.set_color(OUT_C),
                   l_rl.animate.set_color(OUT_C), FadeIn(g2), run_time=1)
@@ -339,7 +329,6 @@ class CommonEmitter(Scene):
         # SAY: "The source pulls current down out of the output node, so when v in rises, v out
         #       falls. V out is minus g m v in times three point two kilohms: a gain of minus
         #       two hundred and twenty-six."
-        # WHY: numbers first, with the minus sign explained by the arrow's direction on the picture.
         g3 = tex(rf"v_{{out}} = -\,({T['GM']}\,\text{{mS}}\cdot v_{{in}})({k('RLOAD')}) = {T['AV']}\,v_{{in}}", 30).move_to(P(X, -2.2))
         g3[0][0:4].set_color(OUT_C)
         self.play(Indicate(arrow, color=GM_C, scale_factor=1.5), FadeIn(g3), run_time=1.2)
@@ -347,7 +336,6 @@ class CommonEmitter(Scene):
 
         # SAY: "In symbols: the gain of a common-emitter stage is minus g m times the total
         #       resistance at the collector."
-        # WHY: symbols last, boxed as the takeaway, with every colour matching the picture.
         g4 = tex(rf"A_v = \frac{{v_{{out}}}}{{v_{{in}}}} = -\,g_m\,(R_C\parallel R_L) = {T['AV']}", 34).move_to(P(X, -3.2))
         box = SurroundingRectangle(g4, color=OUT_C, buff=0.14, stroke_width=2)
         self.play(FadeIn(g4), run_time=0.8)
