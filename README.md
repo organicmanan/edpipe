@@ -18,7 +18,7 @@ what to teach and how, for each question, and the agent turns that into a video:
 - [manim-turbo](https://github.com/organicmanan/manim-turbo) renders it fast: sections in
   parallel, just what changed, frame-identical to stock Manim
 
-It runs on Windows and macOS.
+It runs on Windows and Apple Silicon Macs.
 
 ## Anything quantitative, in plain Manim
 

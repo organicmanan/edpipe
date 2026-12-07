@@ -5,7 +5,7 @@ prove it works on this machine, and learn it. Report each step's result to the u
 Ask the user before anything that needs admin rights, a password, or a sign-in; never type those yourself.
 
 ## 1. Detect the machine
-- `uname -s` and `uname -m`. macOS (Darwin, arm64 or x86_64), Linux, or Windows.
+- `uname -s` and `uname -m`. macOS (Darwin, arm64 only: Intel Macs are not supported), Linux, or Windows.
 - **Windows:** run every command below in **Git Bash** (`C:\Program Files\Git\bin\bash.exe`), not
   PowerShell or cmd. Read every `~` as `$USERPROFILE`. If Git for Windows is missing, ask the user
   to run `winget install Git.Git`.

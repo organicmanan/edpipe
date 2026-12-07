@@ -3,6 +3,18 @@
 Newest first. Each entry says what changed, whether you need to do anything, and whether lessons
 you already made still build. Written to be read by people and by AI agents relaying an update.
 
+## 2.0.3
+- **Apple Silicon Macs only.** `setup.sh` stops on an Intel Mac with a clear message; the docs say
+  so. Windows (x64, ARM64) is unchanged.
+- **macOS:** the ffmpeg commands in `references/manim.md` run through `scripts/_env.sh`, which puts
+  the keg-only `ffmpeg-full` on PATH (bare `ffmpeg` was "command not found" on a fresh Mac).
+- **Windows:** `_env.sh` always puts Gyan's ffmpeg first, even when a slim ffmpeg sits earlier on
+  PATH (setup kept saying "Install a full ffmpeg"), and picks the newest of several installs.
+  Setup warns that winget's one-time source agreement is answered in the terminal.
+- **`check_video.sh`:** the last frame is found in videos under 1 fps.
+- **`install.sh`:** the learner-commit test no longer pipes into `grep -q` under pipefail.
+- Nothing to change in your lessons.
+
 ## 2.0.2
 - **`check_video.sh`:** the `CHECK:` line prints a bare page count on macOS (BSD `wc` padded it
   with spaces); the drawtext test no longer reports the filter missing when `grep -q` closes the

@@ -53,7 +53,8 @@ n=$(pages)
 rm -f "${base}_last.png"
 vdur=$(ffprobe -v error -select_streams v:0 -show_entries stream=duration -of csv=p=0 "$v" | tr -d '\r')
 case "$vdur" in ''|N/A) vdur=$dur;; esac
-from=$(awk -v d="$vdur" 'BEGIN { s = d - 1; if (s < 0) s = 0; printf "%.3f", s }')
+# 10 s back: enough to hold a frame even in a very low-fps video; -update 1 keeps the last one.
+from=$(awk -v d="$vdur" 'BEGIN { s = d - 10; if (s < 0) s = 0; printf "%.3f", s }')
 ffmpeg -loglevel error -y -ss "$from" -i "$v" -map 0:v:0 -update 1 "${base}_last.png"
 [ -s "${base}_last.png" ] || { echo "check_video: could not extract the last frame of $v" >&2; exit 1; }
 adur=$(ffprobe -v error -select_streams a:0 -show_entries stream=duration -of csv=p=0 "$v" | tr -d '\r')

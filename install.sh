@@ -39,7 +39,9 @@ if [ -d "$SKILL/.git" ]; then
   # A 1.5 clone may hold unpushed learner commits; they are copied above, and would conflict with
   # the update that removes learner/ from the repo. Drop them if they are the only local commits.
   ahead="$(git -C "$SKILL" log '@{u}..HEAD' --format=%s 2>/dev/null || true)"
-  if [ -n "$ahead" ] && ! printf '%s\n' "$ahead" | grep -qv '^learner:'; then
+  # grep without -q reads all its input, so printf never dies of SIGPIPE under pipefail.
+  others="$(printf '%s\n' "$ahead" | grep -v '^learner:' || true)"
+  if [ -n "$ahead" ] && [ -z "$others" ]; then
     git -C "$SKILL" reset -q --hard '@{u}'
   fi
   git -C "$SKILL" pull --rebase --autostash --quiet || { git -C "$SKILL" rebase --abort 2>/dev/null || true

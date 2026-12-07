@@ -44,6 +44,7 @@ find_python() {
 }
 case "$EDPIPE_OS" in
   mac)
+    [ "$(uname -m)" = arm64 ] || { echo "edpipe supports Apple Silicon Macs only (this Mac is $(uname -m))."; exit 1; }
     command -v brew >/dev/null || { echo "Install Homebrew first: https://brew.sh"; exit 1; }
     # ffmpeg-full, not ffmpeg: the plain formula is a slim build without drawtext.
     HOMEBREW_NO_AUTO_UPDATE=1 brew install pkgconf cairo pango ffmpeg-full python@3.13
@@ -55,6 +56,7 @@ case "$EDPIPE_OS" in
     if ! command -v ffmpeg >/dev/null || ! has_drawtext; then
       if command -v winget >/dev/null; then
         echo "Installing Gyan's full ffmpeg build (winget install Gyan.FFmpeg)..."
+        echo "(the first winget use on this machine asks you to accept its source agreement: answer it here)"
         winget install -e --id Gyan.FFmpeg || true
         . "$here/_env.sh"  # finds the new install without reopening the terminal
       fi
@@ -87,7 +89,7 @@ pip_install "manim>=0.22.1,<0.23" scipy sympy
 # Reading the user's sheet: PDF and Word (pure-Python wheels, about 1 MB).
 pip_install "pypdf>=5" "python-docx>=1.1" "python-pptx>=1.0"
 # Voice: kokoro-onnx = onnxruntime + espeak-ng (bundled by espeakng-loader); no torch, no admin.
-# Wheels: win_amd64, win_arm64, macOS arm64 (14+), macOS x86_64 (pip falls back to onnxruntime 1.23.2, macOS 13+).
+# Wheels: win_amd64, win_arm64, macOS arm64 (14+).
 pip_install "kokoro-onnx>=0.6.1,<0.7"
 "$EDPIPE_PY" -W ignore "$here/edpipe_voice.py" --fetch >/dev/null
 # Renderer: manim-turbo (public, MIT): parallel, incremental, frame-identical to stock Manim.

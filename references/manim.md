@@ -107,7 +107,7 @@ Output goes to `media/videos/<file>/720p30/<Scene>.mp4`; `-s` images go to `medi
 **Visual check.** A render without errors does not mean the picture is right. Look at it:
 ```bash
 <skill>/scripts/check_video.sh videos/<id>.mp4          # pages <id>_check_001.png ... + <id>_last.png
-ffmpeg -loglevel error -y -ss 2.5 -i videos/<id>.mp4 -frames:v 1 t2_5.png    # one full-size frame
+(. <skill>/scripts/_env.sh; ffmpeg -loglevel error -y -ss 2.5 -i videos/<id>.mp4 -frames:v 1 t2_5.png)  # one full-size frame
 ```
 `check_video.sh` takes one frame per second (second argument changes that), drops frames identical
 to the one before, stamps each with its time, and tiles 9 per page.
@@ -451,4 +451,6 @@ motion driven by values (a tracker, redrawn pictures, live readouts) together.
    lesson line and the object.
 4. **Frames (when a visual check is wanted):** `scripts/check_video.sh videos/<id>.mp4` (§1), then
    look for overlapping text, labels, arrows or bubbles; a tail crossing an object; leftovers from
-   an earlier section; a LaTeX typo. A full-size frame: `ffmpeg -ss <t> -i video.mp4 -frames:v 1 f.png`.
+   an earlier section; a LaTeX typo. A full-size frame: `(. <skill>/scripts/_env.sh; ffmpeg -ss <t> -i video.mp4 -frames:v 1 f.png)`.
+   Run ffmpeg through `_env.sh`: it puts the full build first on PATH (on a Mac, Homebrew's
+   keg-only `ffmpeg-full` is not on PATH otherwise).
