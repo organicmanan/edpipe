@@ -3,6 +3,52 @@
 Newest first. Each entry says what changed, whether you need to do anything, and whether lessons
 you already made still build. Written to be read by people and by AI agents relaying an update.
 
+## 3.0.0
+- **Why.** A blind benchmark (one RC charging question, narration off, the same builder model,
+  a blind judge) scored plain Manim + manim-turbo **79.7** and edpipe 2.0.x **61.0**. A review
+  traced every fault to edpipe's own kit or docs:
+  - readouts snapped to the nearest trace sample (the `int(round(k))` pattern in the docs and the
+    `value_motion` example), so the dot stopped at 65.0 ms / 8.99 V instead of the exact tau;
+  - narration off showed every spoken line as plain text (raw "v_C") held for a reading time:
+    3 s of animation became 16 s;
+  - a forced grey section header and caption strip left no freedom of layout;
+  - the crossing gate let through labels with `add_background_rectangle()` (and the docs told
+    agents to add one), strokes at opacity 0.4 or less, and crossings between its few samples;
+  - about 35 KB of required reading.
+  What earned credit was the solution script (every number right) and the turbo builds.
+- **3.0.0 is plain Manim plus three things:** the solution script with asserts, manim-turbo
+  incremental builds, and narration sync (Kokoro). No layout checker: the 2.x gates are gone, and
+  `--check` with them.
+- **Narration/caption sync check:** a narrated build checks the `.srt` against the finished video's
+  audio (ffmpeg silencedetect). Every caption must start and end where its speech does (within
+  0.25 s) and no speech may run uncaptioned; otherwise `SYNC FAILED`, exit 3. On its own:
+  `edpipe_post.py --sync <video.mp4> <video.srt>`. The lesson API is `Narrated` + `voice()` and `trace()`.
+- **Narration off does nothing:** no text on screen, no hold, and `v.duration` is 0 (so a
+  `run_time` must never be `v.duration` alone). Narration is on when the brief says so and
+  `EDPIPE_VOICE` is not `off`. On: the Kokoro line, a wait to the end of the line, and an `.srt`
+  sidecar; nothing is burned into the picture.
+- **Lessons import `edpipe_kit`** (even silent ones): the render reads a frozen copy, and the
+  import is what finds images named by relative paths. A shared base class that another class
+  subclasses is not a section.
+- **Removed:** `LessonScene`, the section header, the caption strip, bubbles (`TextBubble`, `say`),
+  `wrap_text`, reading-time holds, `Region`/`Column`/`area`/`fit`/`column`, `clear_screen`,
+  `readout`, the colour constants. `SKILL.md` is one page; `references/manim.md` is less than half
+  its old size and holds only tested Manim notes and the motion pattern.
+- **Motion:** values come from the closed form or `np.interp` over the trace, and a sweep ends on
+  the solution's exact constant (`k.animate.set_value(sol.TAU_MS)`).
+- **Narration fixes:** `estimate_duration` hears numbers and single letters the way Kokoro says
+  them (16 characters a second; number-heavy lines were estimated up to 28% short). In a
+  `Narrated` scene `wait(0)` (e.g. `self.wait(v.until(word))` after the word) does nothing and a
+  `run_time` of 0 is one frame, instead of crashing Manim. `trace()` returns numpy arrays.
+  `SKILL.md` gives the speaking rate and `speed=` / `EDPIPE_VOICE_SPEED`.
+- **Benchmarked against plain Manim + manim-turbo** (same RC question, 3 Opus builds each, blind
+  judge): narration off 90.0 vs 88.3, narration on 90.2 vs 89.8. A tie in quality: edpipe 3 is
+  the convenience layer (solution-checked numbers, one build command, narration, chapters,
+  captions and their sync check), not a quality gain over plain Manim.
+- **Migration:** 2.x lessons that use `LessonScene` no longer build. Rewrite each section as a
+  plain `Scene` (add `Narrated` for narration), or stay on the last 2.x release, git tag `v2.0.3`.
+  Briefs are unchanged.
+
 ## 2.0.3
 - **Apple Silicon Macs only.** `setup.sh` stops on an Intel Mac with a clear message; the docs say
   so. Windows (x64, ARM64) is unchanged.

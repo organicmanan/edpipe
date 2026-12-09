@@ -1,20 +1,17 @@
-"""Run the sections of one lesson in parallel, one Manim process per section, then merge their parts.
+"""Render the sections of one lesson in parallel, one Manim process per section (no manim-turbo).
 
-Usage (called by build_video.sh, from the lesson's folder):
+Used by build_video.sh only when manim-turbo is not installed, from the lesson's folder:
   python render_sections.py render <lesson>.py <-ql|-qm|-qh|-qk> <state-file> <new-hashes-file> <todo...> -- <all sections...>
-  python render_sections.py check  <lesson>.py -                -            -                 <todo...> -- <all sections...>
 
-render: each section in <todo> is drawn to media/videos/<lesson>/<res>/<Section>.mp4. The moment a
-        section succeeds its hash goes into the state file, so a later failure loses nothing.
-check:  the same sections run with no frames drawn (every gate still runs).
+Each section in <todo> is drawn to media/videos/<lesson>/<res>/<Section>.mp4. The moment a section
+succeeds its hash goes into the state file, so a later failure loses nothing.
 
 How many run at once: EDPIPE_JOBS, else the smaller of (logical cores - 2) and what free memory
 allows. The limit is machine-wide: several builds running at the same time share the same slots
 ($EDPIPE_HOME/slots), so ten lessons building together do not start a hundred processes.
 
-Each section writes media/parts/<lesson>/<Section>.json (edpipe_kit): {"section": label,
-"gates": [{"msg": ...}], "warnings": [...], "voice": [{"start", "duration", "text", ...}]}.
-Other keys are ignored.
+A Narrated section writes media/parts/<lesson>/<Section>.json (edpipe_kit): {"voice": [{"start",
+"duration", "text", "spoken"}]}, which edpipe_post.py turns into the .srt.
 Exit code: 0 all sections ran, 1 at least one section failed (its log tail is printed).
 """
 import json
@@ -132,10 +129,10 @@ class Slots:
 
 
 def section_sources(path):
+    import section_hashes
     with open(path, encoding="utf-8") as f:
-        text = f.read()
-    parts = re.split(r"(?m)^class (S\d\d_[A-Za-z0-9_]*)", text)
-    return {parts[i]: parts[i + 1] for i in range(1, len(parts) - 1, 2)}
+        lines = f.read().splitlines()
+    return {x["name"]: "\n".join(lines[x["node"].lineno - 1:x["node"].end_lineno]) for x in section_hashes.sections(path)}
 
 
 def drop_old_parts(lesson, sections):
@@ -147,32 +144,6 @@ def drop_old_parts(lesson, sections):
                 os.remove(os.path.join(folder, name))
 
 
-def merge(lesson, sections):
-    """Parts -> <lesson>_layout.txt (gate defects), <lesson>_warnings.txt and <lesson>_voice.json,
-    in viewing order."""
-    folder = os.path.join("media", "parts", lesson)
-    gates, warnings, voice = [], [], {}
-    for s in sorted(sections):
-        path = os.path.join(folder, s + ".json")
-        if not os.path.exists(path):
-            continue
-        with open(path, encoding="utf-8") as f:
-            part = json.load(f)
-        for g in part.get("gates") or []:
-            gates.append(g["msg"] if isinstance(g, dict) else str(g))
-        for w in part.get("warnings") or []:
-            warnings.append(w["msg"] if isinstance(w, dict) else str(w))
-        if part.get("voice"):
-            voice[s] = part["voice"]
-    # Per-section spoken lines with their times (the background voice warm-up reads them).
-    with open(f"{lesson}_voice.json", "w", encoding="utf-8") as f:
-        json.dump(voice, f, indent=1, ensure_ascii=False)
-    with open(f"{lesson}_warnings.txt", "w", encoding="utf-8") as f:
-        f.write("".join(w + "\n" for w in warnings))
-    with open(f"{lesson}_layout.txt", "w", encoding="utf-8") as f:
-        f.write("".join(g + "\n" for g in gates))
-
-
 def main():
     mode, file, quality, state, hashes = sys.argv[1:6]
     rest = sys.argv[6:]
@@ -180,19 +151,10 @@ def main():
     todo, sections = rest[:cut], rest[cut + 1:]
     lesson = os.path.splitext(os.path.basename(file))[0]
     sources = section_sources(file)
-    if mode == "merge":
-        # After a render every section has just written its part (with the real voice timings), so
-        # only the merge is needed; a section with no part yet is checked.
-        todo = [s for s in sections if not os.path.exists(os.path.join("media", "parts", lesson, s + ".json"))]
-        if not todo:
-            drop_old_parts(lesson, sections)
-            merge(lesson, sections)
-            sys.exit(0)
-        mode = "check"
-    new_hash = {}
-    if mode == "render":
-        with open(hashes, encoding="utf-8") as f:
-            new_hash = dict(line.split() for line in f if line.strip())
+    if mode != "render":
+        sys.exit("render_sections.py: only 'render' is supported")
+    with open(hashes, encoding="utf-8") as f:
+        new_hash = dict(line.split() for line in f if line.strip())
 
     env = dict(os.environ)
     env.pop("PYTHONDONTWRITEBYTECODE", None)        # reuse compiled bytecode: ~1.5 s per process
@@ -210,10 +172,7 @@ def main():
     slots, lock, failed, took = Slots(job_count(quality)), threading.Lock(), [], {}
 
     def run(section):
-        if mode == "render":
-            cmd = [sys.executable, "-m", "manim", quality, "--disable_caching", file, section]
-        else:
-            cmd = [sys.executable, "-m", "manim", "--dry_run", "--disable_caching", "-n", "100000", file, section]
+        cmd = [sys.executable, "-m", "manim", quality, "--disable_caching", file, section]
         log = os.path.join(logs, section + ".log")
         slot = slots.acquire()
         t0 = time.time()
@@ -226,7 +185,7 @@ def main():
             took[section] = time.time() - t0
             if code != 0:
                 failed.append((section, log))
-            elif mode == "render":
+            else:
                 kept = []
                 if os.path.exists(state):
                     with open(state, encoding="utf-8") as f:
@@ -249,7 +208,6 @@ def main():
         print(f"{mode} time per section: " + ", ".join(f"{s} {took[s]:.0f}s" for s in sections if s in took),
               flush=True)
 
-    merge(lesson, sections)
     for section, log in sorted(failed):
         print(f"--- {section} FAILED ---")
         with open(log, encoding="utf-8", errors="replace") as f:

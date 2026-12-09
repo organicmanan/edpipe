@@ -1,17 +1,15 @@
 """Tested reference scenes for references/manim.md (Manim Community v0.22.1).
 
-Render all (from the folder holding this file, with the skill's scripts/ on PYTHONPATH):
-  mac/linux:  PYTHONPATH=<skill>/scripts ~/.edpipe/venv/bin/python -m manim -ql -a reference_examples.py
-  Windows:    PYTHONPATH="<skill>\\scripts" "$USERPROFILE/.edpipe/venv/Scripts/python.exe" -m manim -ql -a reference_examples.py
+Render all (from the folder holding this file; plain Manim, no edpipe imports):
+  mac/linux:  ~/.edpipe/venv/bin/python -m manim -ql -a reference_examples.py
+  Windows:    "$USERPROFILE/.edpipe/venv/Scripts/python.exe" -m manim -ql -a reference_examples.py
 Each scene shows one raw Manim pattern; copy from here instead of guessing.
-In a lesson, use LessonScene and its helpers (see value_motion.py); they place and time things for you.
+For motion driven by values (tracker in real units, exact stops), see value_motion.py.
 """
 
 from manim import *
 import numpy as np
 from scipy.stats import binom, norm
-
-from edpipe_kit import TextBubble
 
 
 # 1. Text, LaTeX, layout, highlighting --------------------------------------
@@ -87,16 +85,17 @@ class PoissonBars(Scene):
             for k in range(10):
                 p = exp(-l) * l**k / factorial(k)
                 bottom, top = ax.c2p(k, 0), ax.c2p(k, p)
-                r = Rectangle(width=0.6, height=max(top[1] - bottom[1], 1e-3),
+                # Bar k=0 sits on the y-axis: keep bars narrow enough to clear its tick labels.
+                r = Rectangle(width=0.4, height=max(top[1] - bottom[1], 1e-3),
                               fill_color=TEAL, fill_opacity=0.8, stroke_width=1)
                 r.move_to(bottom, aligned_edge=DOWN)
                 g.add(r)
             return g
 
         bar_group = always_redraw(bars)
-        readout = always_redraw(lambda: MathTex(rf"\lambda = {lam.get_value():.2f}").to_corner(UR))
+        lam_label = always_redraw(lambda: MathTex(rf"\lambda = {lam.get_value():.2f}").to_corner(UR))
 
-        self.add(ax, bar_group, readout)
+        self.add(ax, bar_group, lam_label)
         self.play(lam.animate.set_value(5), run_time=3)
         self.play(lam.animate.set_value(2.5), run_time=2)
         self.wait()
@@ -171,25 +170,3 @@ class ZoomIn(MovingCameraScene):
         self.wait()
         self.play(Restore(self.camera.frame))
         self.wait()
-
-
-# 8. Text bubbles (explanations next to the thing being explained) ---------
-# Raw TextBubble: you list what it must not cover in avoid=[...]. It raises if no spot is clear.
-# In a LessonScene, self.say(...) does this for you and avoids everything on screen.
-class Bubbles(Scene):
-    def construct(self):
-        coin = VGroup(Circle(0.8, color=GOLD, fill_opacity=0.6), Text("H", font_size=40)).shift(LEFT * 3)
-        eq = MathTex(r"P(H)", "=", r"\frac{1}{2}").shift(RIGHT * 2.5)
-        self.play(FadeIn(coin), Write(eq))
-        b1 = TextBubble("A coin has 2 sides. Heads is 1 of them.", target=coin, direction=UP, avoid=[eq])
-        self.play(b1.pop_in())
-        self.wait(3)
-        b2 = TextBubble("Ways you want on top, all the ways at the bottom.",
-                        target=eq[2], direction=DOWN, max_width=4, avoid=[b1, coin, eq[0], eq[1]])
-        self.play(b2.pop_in())
-        self.wait(3)
-        b3 = TextBubble("P means probability. H means heads.", target=eq[0], direction=UL,
-                        avoid=[b1, b2, coin, eq[1], eq[2]])
-        self.play(b3.pop_in())
-        self.wait(3)
-        self.play(b1.pop_out(), b2.pop_out(), b3.pop_out())

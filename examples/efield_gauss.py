@@ -1,6 +1,7 @@
 """Example: field lines of two point charges -> counting lines -> Gauss's law. Raw Manim 0.22.1.
 
-Render:  cd examples && python -m manim -ql efield_gauss.py EFieldGauss
+Build:   bash <skill>/scripts/build_video.sh examples/efield_gauss.py -ql
+By hand: cd examples && PYTHONPATH=../scripts python -m manim -ql efield_gauss.py EFieldGauss
 Shape:   question + the two charges -> the real field lines (integrated, not sketched) ->
          a closed surface, count lines out and in -> repeat for three more surfaces
          -> the table shows net lines = 8 x enclosed charge -> flux = q/eps0, with numbers.
@@ -10,6 +11,7 @@ the counts are computed from the very lines that are drawn; copy-adapt it for an
 `# SAY:` comments hold the narration for the code below them; this scene is silent.
 """
 from manim import *
+import edpipe_kit  # noqa: F401  (every lesson imports it: the build finds relative-path files through it)
 import numpy as np
 from efield_gauss_solution import (
     Q_NC, POS, LINES, LINES_PER_NC, DS, N_LINES, N_END_NEG, N_ESCAPE, SURFACES, CROSS, COUNTS, NET, FLUX,
@@ -19,6 +21,7 @@ from efield_gauss_solution import (
 C_POS, C_NEG, C_LINE, C_SURF = "#ff595e", "#4895ef", "#e9d8a6", "#80ed99"
 S, SHIFT = 0.75, np.array([-2.6, -0.45, 0.0])          # scene units per cm, and where the picture sits
 COLS = dict(name=2.85, out=3.95, inn=4.7, net=5.45, q=6.45)   # x of each table column on the board
+VIEW = (-7.0, 1.7, -3.3, 3.05)        # x0, x1, y0, y1 of the field picture: clear of the question, legend and board
 
 
 def M(p):
@@ -26,9 +29,20 @@ def M(p):
     return np.array([S * p[0], S * p[1], 0.0]) + SHIFT
 
 
+def drawn(p):
+    """Is this scene point in the picture: inside VIEW and outside both charge discs?"""
+    x0, x1, y0, y1 = VIEW
+    return x0 < p[0] < x1 and y0 < p[1] < y1 and all(np.linalg.norm(p - M(c)) > 0.2 for c in POS)
+
+
 def line_mob(pts):
-    """One field line from its integrated points, with an arrowhead 1.9 cm along it."""
-    curve = VMobject(color=C_LINE, stroke_width=2.5).set_points_as_corners([M(p) for p in pts[::2]])
+    """One field line from its integrated points, with an arrowhead 1.9 cm along it. It is drawn
+    from where it leaves its charge's disc to where it leaves the picture or meets the other disc:
+    it stops at the picture's edge rather than running under the question or the legend."""
+    sp = [M(p) for p in pts[::2]]
+    first = next(i for i, p in enumerate(sp) if drawn(p))
+    last = next((i - 1 for i in range(first, len(sp)) if not drawn(sp[i])), len(sp) - 1)
+    curve = VMobject(color=C_LINE, stroke_width=2.5).set_points_as_corners(sp[first:last + 1])
     k = min(int(1.9 / DS), len(pts) - 2)
     d = pts[k + 1] - pts[k]
     head = Triangle(color=C_LINE, fill_opacity=1, stroke_width=0).scale(0.09)
@@ -37,13 +51,11 @@ def line_mob(pts):
 
 
 def charge_mob(q, pos):
-    """A charge: coloured disc with its sign, and a boxed label that stays readable over the lines."""
+    """A charge: a coloured disc with its sign. Its value is in the question, in the same colour
+    (a label beside the disc would sit on the lines that leave it in every direction)."""
     colour = C_POS if q > 0 else C_NEG
-    disc = VGroup(Circle(radius=0.2, color=WHITE, stroke_width=2, fill_color=colour, fill_opacity=1),
-                  MathTex("+" if q > 0 else "-", font_size=34, color=BLACK)).move_to(M(pos))
-    tag = MathTex(rf"{q:+d}\,\text{{nC}}", color=colour, font_size=30).next_to(disc, DOWN, buff=0.12)
-    tag.add_background_rectangle(color=BLACK, opacity=0.85, buff=0.05)
-    return VGroup(disc, tag).set_z_index(3)
+    return VGroup(Circle(radius=0.2, color=WHITE, stroke_width=2, fill_color=colour, fill_opacity=1),
+                  MathTex("+" if q > 0 else "-", font_size=34, color=BLACK)).move_to(M(pos)).set_z_index(3)
 
 
 class EFieldGauss(Scene):
@@ -52,15 +64,16 @@ class EFieldGauss(Scene):
         # SAY: "Two point charges, plus two nanocoulombs and minus one, four centimetres apart.
         #       What is the net electric flux through a closed surface around the positive charge?
         #       Around the negative one? Around both? Around neither?"
-        strip = Rectangle(width=14.3, height=0.95, fill_color=BLACK, fill_opacity=1, stroke_width=0).to_edge(UP, buff=0)
-        question = MathTex(rf"\text{{Charges }}{Q_NC[0]:+d}\text{{ nC and }}{Q_NC[1]:+d}\text{{ nC, 4 cm apart. "
-                           r"Net flux through a closed surface around each? both? neither?}", font_size=34)
+        question = MathTex(r"\text{Charges }", rf"{Q_NC[0]:+d}\,\text{{nC}}", r"\text{ and }",
+                           rf"{Q_NC[1]:+d}\,\text{{nC}}",
+                           r"\text{, 4 cm apart. Net flux through a closed surface around each? both? neither?}",
+                           font_size=34)
+        question[1].set_color(C_POS), question[3].set_color(C_NEG)        # the colours of the two discs
         if question.width > 13.4:
             question.scale_to_fit_width(13.4)
-        question.move_to(strip)
-        VGroup(strip, question).set_z_index(5)
+        question.to_edge(UP, buff=0.3)
+        assert question.get_bottom()[1] > VIEW[3] + 0.1                 # the field lines stop below it
         charges = VGroup(*[charge_mob(q, p) for q, p in zip(Q_NC, POS)])
-        self.add(strip)
         self.play(FadeIn(question), FadeIn(charges, scale=0.6), run_time=1.2)
         self.wait(3)
 
@@ -70,8 +83,8 @@ class EFieldGauss(Scene):
         #       from point to point."
         # These are integrated curves, so the counts match the drawing.
         lines = VGroup(*[line_mob(pts) for pts, _ in LINES])
-        legend = Text(f"{LINES_PER_NC} lines per nC", font_size=24, color=C_LINE).move_to([-5.6, -3.6, 0])
-        legend.add_background_rectangle(color=BLACK, opacity=0.85, buff=0.08).set_z_index(3)
+        legend = Text(f"{LINES_PER_NC} lines per nC", font_size=24, color=C_LINE).move_to([-5.6, -3.62, 0])
+        assert legend.get_top()[1] < VIEW[2] - 0.05                      # below the picture
         self.play(LaggedStart(*[Create(l[0]) for l in lines], lag_ratio=0.08), FadeIn(legend), run_time=4, rate_func=linear)
         self.play(FadeIn(VGroup(*[l[1] for l in lines])), run_time=0.5)
 

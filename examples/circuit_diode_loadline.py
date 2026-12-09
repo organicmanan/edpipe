@@ -4,7 +4,8 @@ Shows: a circuit drawn from tiny per-file helpers, a graph whose every point com
 solution file, an operating point that MOVES when a given is changed (ValueTracker), and current
 dots whose speed is the solved current. Copy-adapt the helpers; do not import them.
 
-Render:  cd examples && python -m manim -ql circuit_diode_loadline.py DiodeLoadLine
+Build:   bash <skill>/scripts/build_video.sh examples/circuit_diode_loadline.py -ql
+By hand: cd examples && PYTHONPATH=../scripts python -m manim -ql circuit_diode_loadline.py DiodeLoadLine
 Every number comes from circuit_diode_loadline_solution.py. Nothing numeric is typed here.
 `# SAY:` comments hold the narration for the code below them; this scene is silent.
 Colours: DIODE_C is the diode (symbol, curve, equation), LOAD_C is the source+resistor
@@ -15,6 +16,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from manim import *
+import edpipe_kit  # noqa: F401  (every lesson imports it: the build finds relative-path files through it)
 
 from circuit_diode_loadline_solution import (
     ID, IS, VD, VS, VS_SWEEP, VT, I_INTERCEPT, T, diode_i, load_i, q_point,
@@ -59,14 +61,16 @@ def diode(a, b, color=WHITE, size=0.3):
 
 
 def vsource(a, b, color=WHITE, r=0.36):
-    """DC source, a = negative terminal, b = positive terminal: circle with + and - inside."""
+    """DC source, a = negative terminal, b = positive terminal: a circle, with + and - just outside
+    it on the left of the travel (inside, the current dots would run through them)."""
     a, b = np.array(a, dtype=float), np.array(b, dtype=float)
     u = (b - a) / np.linalg.norm(b - a)
+    nrm = np.array([-u[1], u[0], 0])
     m = (a + b) / 2
     g = VGroup(Line(a, m - u * r, color=color, stroke_width=SW), Circle(radius=r, color=color, stroke_width=SW).move_to(m),
                Line(m + u * r, b, color=color, stroke_width=SW),
-               MathTex("+", font_size=28, color=color).move_to(m + u * r * 0.45),
-               MathTex("-", font_size=28, color=color).move_to(m - u * r * 0.45))
+               MathTex("+", font_size=28, color=color).move_to(m + u * r * 0.5 + nrm * (r + 0.2)),
+               MathTex("-", font_size=28, color=color).move_to(m - u * r * 0.5 + nrm * (r + 0.2)))
     g.a, g.b = g[0].get_start, g[2].get_end
     return g
 
@@ -138,7 +142,8 @@ class DiodeLoadLine(Scene):
         p_i = Dot(ax.c2p(0, I_INTERCEPT * 1e3), color=LOAD_C, radius=0.08)
         p_v = Dot(ax.c2p(VS, 0), color=LOAD_C, radius=0.08)
         l_pi = MathTex(rf"\tfrac{{{T['VS']}\,\text{{V}}}}{{{T['R']}\,\Omega}}={T['IMAX']}\,\text{{mA}}",
-                       font_size=28, color=LOAD_C).next_to(p_i, RIGHT, buff=0.2).shift(UP * 0.15)
+                       font_size=28, color=LOAD_C).next_to(ax.c2p(v_top, I_INTERCEPT * 1e3), RIGHT, buff=0.3)
+        # (to the right of the diode curve, at the point's height: beside the point the curve runs through it)
         l_pv = MathTex(rf"{T['VS']}\,\text{{V}}", font_size=28, color=LOAD_C).next_to(p_v, UR, buff=0.12)
         self.play(Indicate(VGroup(src, res), color=LOAD_C, scale_factor=1.1), FadeIn(p_i, scale=2), FadeIn(l_pi), run_time=1.4)
         self.wait(1.2)
@@ -147,8 +152,10 @@ class DiodeLoadLine(Scene):
         vs = ValueTracker(VS)                                      # the given we will later slide
         load = always_redraw(lambda: Line(ax.c2p(0, load_i(0, vs.get_value()) * 1e3), ax.c2p(vs.get_value(), 0),
                                           color=LOAD_C, stroke_width=4))
+        # The label sits half way from Q to the V intercept, so it keeps clear of Q's label at every V_S.
+        mid_v = lambda: (q_point(vs.get_value())[0] + vs.get_value()) / 2
         l_load = Text("load line", font_size=24, color=LOAD_C).add_updater(
-            lambda m: m.next_to(ax.c2p(0.6 * vs.get_value(), load_i(0.6 * vs.get_value(), vs.get_value()) * 1e3), UR, buff=0.1))
+            lambda m: m.next_to(ax.c2p(mid_v(), load_i(mid_v(), vs.get_value()) * 1e3), UR, buff=0.1))
         self.play(Create(load), FadeIn(l_load), run_time=1.2)
         load.resume_updating()
         eq_load = MathTex(r"I", r"=", r"\frac{V_S - V_D}{R}", font_size=34, color=LOAD_C).move_to([-5.0, -1.6, 0])

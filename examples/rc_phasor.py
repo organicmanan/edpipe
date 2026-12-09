@@ -1,6 +1,7 @@
 """Example: series RC circuit on AC, solved with rotating phasors. Raw Manim 0.22.1.
 
-Render:  cd examples && python -m manim -ql rc_phasor.py RCPhasor
+Build:   bash <skill>/scripts/build_video.sh examples/rc_phasor.py -ql
+By hand: cd examples && PYTHONPATH=../scripts python -m manim -ql rc_phasor.py RCPhasor
 Shape:   question + circuit -> reactance -> two rotating arrows draw the two sine waves ->
          arrows added tip to tail give the source -> numbers -> the same triangle in ohms -> symbols.
 Every number comes from rc_phasor_solution.py (sympy, asserted). The numbers drive the picture:
@@ -8,6 +9,7 @@ arrow lengths, wave heights, the freeze time and the angle are all imported, non
 `# SAY:` comments hold the narration for the code below them; this scene is silent.
 """
 from manim import *
+import edpipe_kit  # noqa: F401  (every lesson imports it: the build finds relative-path files through it)
 import numpy as np
 from rc_phasor_solution import (
     R_OHM, XC_OHM, Z_OHM, C_UF, W_RAD, VS_V, VR_V, VC_V, I_MA,
@@ -100,12 +102,13 @@ class RCPhasor(Scene):
         #       with the current. The capacitor's voltage is always a quarter turn behind."
         # Arrow lengths are I times each opposition.
         centre = lambda: O
-        cross = VGroup(Line(O + LEFT * 2.3, O + RIGHT * 2.3), Line(O + DOWN * 2.3, O + UP * 2.3)).set_stroke(GREY_D, 1.5)
+        # No crosshair at O: the labels ride the arrows all the way round and would cross it.
+        hub = Dot(O, radius=0.05, color=GREY_B)
         p_r, p_c = phasor(centre, ang_r, VR_V, C_R), phasor(lambda: slide.get_value() * vec(ang_r(), VR_V) + O, ang_c, VC_V, C_C)
         tag_r = ride(MathTex(rf"I\times{R_OHM}", color=C_R, font_size=30), centre, ang_r, VR_V, +1)
         tag_c = ride(MathTex(rf"I\times{XC_OHM}", color=C_C, font_size=30),
                      lambda: slide.get_value() * vec(ang_r(), VR_V) + O, ang_c, VC_V, +1)
-        self.play(FadeIn(cross), Create(p_r), FadeIn(tag_r))
+        self.play(FadeIn(hub), Create(p_r), FadeIn(tag_r))
         self.play(Create(p_c), FadeIn(tag_c))
         self.wait(1.5)
 
@@ -116,7 +119,7 @@ class RCPhasor(Scene):
         ax = Axes(x_range=[0, 19, 5], y_range=[-VS_V, VS_V, 5], x_length=8.0, y_length=2 * VS_V * U,
                   tips=False, axis_config={"color": GREY_B, "stroke_width": 2})
         ax.shift(np.array([-1.5, O[1], 0]) - ax.c2p(0, 0))
-        ax_tags = VGroup(MathTex(rf"{VS_V}\,\text{{V}}", font_size=26).next_to(ax.c2p(0, VS_V), LEFT, buff=0.1),
+        ax_tags = VGroup(MathTex(rf"{VS_V}\,\text{{V}}", font_size=26).next_to(ax.c2p(0, VS_V), UL, buff=0.1),
                          MathTex(r"t", font_size=30).next_to(ax.c2p(19, 0), DOWN, buff=0.12))
 
         def wave(volts, phase, colour):
@@ -133,11 +136,14 @@ class RCPhasor(Scene):
 
         w_r, w_c = wave(VR_V, -PHI_RAD, C_R), wave(VC_V, -PHI_RAD - PI / 2, C_C)
         pr_r, pr_c = projector(ang_r, VR_V, C_R), projector(ang_c, VC_V, C_C)
-        self.play(Create(ax), FadeIn(ax_tags))
+        # The labels step aside while the arrows turn (the dashed projectors sweep through them);
+        # colour still says which arrow is which.
+        self.play(Create(ax), FadeIn(ax_tags), FadeOut(tag_r), FadeOut(tag_c))
         self.add(w_r, w_c, pr_r, pr_c)
         # The run stops at T_FLAT + one period: the instant V_R points along +x (cleanest triangle).
         self.play(t.animate.set_value(T_FLAT_MS + PERIOD_MS), run_time=10, rate_func=linear)
         self.remove(pr_r, pr_c)
+        self.play(FadeIn(tag_r), FadeIn(tag_c), run_time=0.5)
         self.wait(1)
 
         # ---- 4: add the arrows tip to tail -> the source -------------------------------------
@@ -173,11 +179,15 @@ class RCPhasor(Scene):
         self.play(Create(w_s_static), run_time=1.5)
         p_s, w_s, pr_s = phasor(centre, ang_s, VS_V, C_S), wave(VS_V, 0.0, C_S), projector(ang_s, VS_V, C_S)
         self.remove(p_s_static, w_s_static)
+        tags = VGroup(tag_r, tag_c, tag_s)
+        self.play(FadeOut(tags), run_time=0.4)
         self.add(p_s, w_s, pr_s)
         self.play(t.animate.increment_value(PERIOD_MS), run_time=6, rate_func=linear)
         self.remove(pr_s)
         for m in (p_r, p_c, p_s, w_r, w_c, w_s, tag_r, tag_c, tag_s):
+            m.update(0)                            # one period later: every arrow and label is back in place
             m.clear_updaters()                     # freeze: from here the triangle is a static drawing
+        self.play(FadeIn(tags), run_time=0.5)
 
         # ---- 6: the same triangle in ohms, then in symbols -----------------------------------
         # SAY: "Divide every side by the current and the voltage triangle becomes the impedance

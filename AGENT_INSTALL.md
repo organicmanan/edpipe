@@ -44,25 +44,25 @@ The last line must be `edpipe: toolchain OK`. If a line starts with `missing:`, 
 mkdir -p ~/edpipe-test/lessons && cp ~/.edpipe/skill/examples/value_motion*.py ~/edpipe-test/lessons/
 cd ~/edpipe-test
 (. ~/.edpipe/skill/scripts/_env.sh; PYTHONPATH=~/.edpipe/skill/scripts "$EDPIPE_PY" lessons/value_motion_solution.py)
-~/.edpipe/skill/scripts/build_video.sh lessons/value_motion.py --check
 ~/.edpipe/skill/scripts/build_video.sh lessons/value_motion.py -ql
 ```
 The first line after the copy runs the solution, which writes `lessons/value_motion_trace.json`.
-Expect `GATES: passed` from both builds, then `VIDEO: .../videos/value_motion.mp4` (narrated,
-captioned, one chapter per section). A second run of the last command must print
+Expect `VIDEO: .../videos/value_motion.mp4` (one chapter
+per section, with an `.srt` when narrated). A second run of the last command must print
 `RENDER: nothing changed` within a few seconds. Report the render time and the video path. If
 anything fails, read the printed error, fix the cause (usually a missing system dependency), and
 retry; report what you changed.
 
 ## 6. Learn the skill
 Read, in this order, and keep them in mind for every edpipe request:
-1. `~/.edpipe/skill/SKILL.md`: the two questions to ask, the workflow, the gates, the commands.
-2. `~/.edpipe/skill/references/manim.md`: the lesson kit, motion driven by values, and tested
-   Manim notes.
+1. `~/.edpipe/skill/SKILL.md`: the two questions to ask, the workflow, the commands.
+2. `~/.edpipe/skill/references/manim.md`: tested Manim notes and motion driven by values.
 3. `~/.edpipe/skill/examples/value_motion.py` and its `_solution.py`: a whole lesson.
 
-edpipe has no teaching rules. For each video the user gives the question and how to teach it;
-follow that exactly, and ask when it is unclear.
+edpipe 3 is plain Manim plus three things: a solution script with asserts, manim-turbo builds,
+and optional Kokoro narration (`Narrated` + `voice()`). It has no teaching rules
+and no style: you design the screen. For each video the user gives the question and how to teach
+it; follow that exactly, and ask when it is unclear.
 
 Then tell the user, in at most five lines:
 - that edpipe is installed and tested

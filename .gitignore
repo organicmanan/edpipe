@@ -3,14 +3,11 @@ media/
 videos/
 *.pyc
 *_notes.json
-*_layout.txt
 .DS_Store
-*_voice.json
 *.srt
 *.ffmeta
 
 # Learner records from edpipe 1.5 were moved to ~/.edpipe/learner by install.sh; never here.
 learner/
 *_trace.json
-*_warnings.txt
 .edpipe_snapshot/

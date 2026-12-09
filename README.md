@@ -4,19 +4,16 @@
 [Manim](https://www.manim.community/), with every number computed and nothing on screen broken.**
 
 <p align="center">
-  <img src="docs/demo.gif" width="720" alt="edpipe example value_motion: a point and its tangent ride y = sin x while a live readout shows the slope, with captions">
+  <img src="docs/demo.gif" width="720" alt="edpipe example value_motion: a point and its tangent ride y = sin x while a live number shows the slope, with captions">
 </p>
 
 edpipe is a skill for AI coding agents (Claude Code, Codex, and any agent that reads
-`~/.agents/skills`). It is tooling, not a teacher: it has no teaching rules of its own. You say
-what to teach and how, for each question, and the agent turns that into a video:
-- a solution script computes and asserts every number the video shows
-- the Manim scene follows your direction, one chapter per section
-- layout checks stop anything cut off, overlapping or too small before it renders
-- pictures move continuously, driven by computed values
-- a free, offline voice (Kokoro) narrates it with captions, or the lines show as on-screen text
-- [manim-turbo](https://github.com/organicmanan/manim-turbo) renders it fast: sections in
-  parallel, just what changed, frame-identical to stock Manim
+`~/.agents/skills`). It is plain Manim plus four things. You say what to teach and how; the agent
+writes ordinary Manim scenes and designs the screen, and edpipe adds:
+- a solution script that computes and asserts every number the video shows
+- [manim-turbo](https://github.com/organicmanan/manim-turbo) builds: sections in parallel, just
+  what changed, frame-identical to stock Manim
+- optional narration by a free, offline voice (Kokoro), synced to the animation, with an `.srt`
 
 It runs on Windows and Apple Silicon Macs.
 
@@ -91,13 +88,13 @@ It asks two questions:
 | Question | Choices |
 |---|---|
 | Quality | 720p · 1080p (60 fps) · 4K (60 fps, about 2.4x the 1080p render time) |
-| Narration | on: Kokoro voice with captions · off: the lines shown as on-screen text (bottom strip, or a bubble beside a target) |
+| Narration | on: Kokoro voice, `.srt` captions · off: silent, nothing added to the picture |
 
-The answers go in `lessons/<id>_brief.json`. Then it writes `lessons/<id>_solution.py` and
+The answers go in `lessons/<id>_brief.json`; `EDPIPE_VOICE=off` turns narration off for one build
+without editing it. Then it writes `lessons/<id>_solution.py` and
 `lessons/<id>.py`, and builds:
 
 ```bash
-~/.edpipe/skill/scripts/build_video.sh lessons/<id>.py --check   # every layout check, no rendering
 ~/.edpipe/skill/scripts/build_video.sh lessons/<id>.py -ql       # a quick draft
 ~/.edpipe/skill/scripts/build_video.sh lessons/<id>.py           # the final, at the brief's quality
 ```
@@ -107,8 +104,9 @@ The answers go in `lessons/<id>_brief.json`. Then it writes `lessons/<id>_soluti
    changed sections. Repeat as often as you like.
 3. **Final:** it renders at your chosen quality.
 
-Output in `videos/`: `<id>.mp4` with one chapter per section, and `<id>.srt` beside it when
-narrated.
+Output in `videos/`:
+`<id>.mp4` with one chapter per section, and `<id>.srt` beside it when narrated. A narrated build
+checks that the captions match the spoken audio and fails (`SYNC FAILED`) if they drift.
 
 Try the bundled lesson:
 
@@ -124,7 +122,7 @@ Agents hear about new versions on their own: the build and `setup.sh --check` pr
 a newer edpipe is out, and manim-turbo does the same for itself:
 
 ```
-UPDATE: edpipe 2.0.0 is available (installed 1.5.0). What changed: <CHANGELOG.md link>. Update: <install command>
+UPDATE: edpipe 3.0.0 is available (installed 2.0.3). What changed: <CHANGELOG.md link>. Update: <install command>
 ```
 
 `SKILL.md` tells the agent to pass it on once, with what changed, and to ask before updating.
@@ -136,21 +134,21 @@ Changes: [`CHANGELOG.md`](CHANGELOG.md).
 
 | Path | What |
 |---|---|
-| `SKILL.md` | The agent's workflow, commands and gates |
+| `SKILL.md` | The agent's workflow and commands |
 | `AGENT_INSTALL.md` | Step-by-step install and self-test for an agent |
-| `references/manim.md` | The lesson kit, motion driven by values, tested Manim 0.22.1 notes, common errors |
-| `scripts/build_video.sh` | The one build command: `--check`, render, join, chapters, captions |
-| `scripts/edpipe_kit.py` | `LessonScene`: the layout checks, `voice`, `say`, `readout`, `trace`, captions, `area`/`fit`/`column` |
+| `references/manim.md` | Tested Manim 0.22.1 notes, LaTeX, rendering, motion driven by values |
+| `scripts/build_video.sh` | The one build command: render, join, chapters, captions |
+| `scripts/edpipe_kit.py` | `Narrated` (`voice()`) and `trace()`: the whole lesson API |
 | `scripts/edpipe_trace.py` | The solution's arrays for moving pictures (`save`, `load`) |
 | `scripts/edpipe_brief.py` | The brief: quality and narration |
 | `scripts/edpipe_voice.py` | Offline narration (Kokoro), cached per line |
 | `scripts/edpipe_post.py` | Chapters and `.srt` |
-| `scripts/render_sections.py`, `edpipe_fast.py` | Dry run, and the renderer used when manim-turbo is missing |
+| `scripts/render_sections.py`, `edpipe_fast.py` | The renderer used when manim-turbo is missing |
 | `scripts/section_hashes.py` | Fingerprints each section, so only changed sections re-render |
 | `scripts/check_video.sh` | Contact sheets of a video's frames, for a visual check |
 | `scripts/setup.sh`, `install.sh` | Toolchain and skill install |
 | `scripts/edpipe_update.py`, `CHANGELOG.md` | Update notices; what changed in each version |
-| `examples/` | `value_motion` (a whole lesson, motion driven by values) and the circuit, field and GPU patterns |
+| `examples/` | `value_motion` (motion driven by values) and the circuit, field and GPU lessons |
 
 ## License
 

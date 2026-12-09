@@ -4,7 +4,8 @@ Shows: an op-amp drawn from a Polygon with named pins, the virtual short shown a
 (not a sentence), KCL shown as one stream of dots that has nowhere else to go, node colour that
 follows node voltage, and a waveform pair plotted from the solution file while the circuit reacts.
 
-Render:  cd examples && python -m manim -ql circuit_opamp.py InvertingAmp
+Build:   bash <skill>/scripts/build_video.sh examples/circuit_opamp.py -ql
+By hand: cd examples && PYTHONPATH=../scripts python -m manim -ql circuit_opamp.py InvertingAmp
 Every number comes from circuit_opamp_solution.py. Nothing numeric is typed here.
 `# SAY:` comments hold the narration for the code below them; this scene is silent.
 Colours: a node's colour is its voltage (vcolor): red positive, blue negative, ZERO_C
@@ -15,6 +16,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from manim import *
+import edpipe_kit  # noqa: F401  (every lesson imports it: the build finds relative-path files through it)
 
 from circuit_opamp_solution import GAIN, I_IN, PERIOD_MS, RIN, T, VIN, VOUT, VOUT_PEAK, vin_t, vout_t
 

@@ -10,7 +10,7 @@ In lessons/<id>_solution.py, after the asserts:
         import edpipe_trace
         edpipe_trace.save(__file__, xs=xs, f=fx, pair_sum=sums)   # -> lessons/<id>_trace.json
 
-In the lesson: T = self.trace(); T["xs"], T["f"] ... Run the solution script again whenever it
+In the lesson: from edpipe_kit import trace; T = trace(); T["xs"] ... Run the solution script again whenever it
 changes; the build re-renders the sections when the trace changes.
 """
 import json
@@ -63,4 +63,10 @@ def load(lesson_file):
         raise FileNotFoundError(f"no trace at {p}. Run the solution script (python lessons/<id>_solution.py); "
                                 "its edpipe_trace.save(...) writes it.")
     with open(p, encoding="utf-8") as f:
-        return Trace(json.load(f))
+        data = json.load(f)
+    # Lists of numbers come back as numpy arrays (T["v"] * 2, np.interp, slicing all work).
+    import numpy as np
+    for k, v in data.items():
+        if isinstance(v, list) and v and all(isinstance(x, (int, float)) for x in v):
+            data[k] = np.asarray(v, dtype=float)
+    return Trace(data)

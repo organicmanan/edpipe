@@ -1,117 +1,156 @@
 """Motion driven by values: a point and its tangent ride y = sin x, then the area under it grows.
 
-Every moving thing is redrawn from one ValueTracker (an index into the solution's trace), so the
-picture changes continuously and the readouts always agree with it.
+The motion pattern, in three rules:
+  1. One ValueTracker holds a REAL quantity (here x, in radians), never a sample index.
+  2. Everything that moves is redrawn from that value: the closed form when there is one
+     (np.sin, slope_at), else np.interp over the solution's trace arrays. Never a rounded index.
+  3. A sweep that stops at a marked value animates to the solution's exact constant
+     (x.animate.set_value(X_TOP)), so the number on screen is exactly the value that is spoken.
 
-Build (from this folder's parent, after running value_motion_solution.py once):
-    bash <skill>/scripts/build_video.sh examples/value_motion.py -ql
+Build (after running value_motion_solution.py once):
+    bash <skill>/scripts/build_video.sh lessons/value_motion.py -ql
 """
-from edpipe_kit import *
+import os
+import sys
 
-N_LAST = 120                     # last index of the trace arrays (121 samples)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from manim import *
+import numpy as np
 
+from edpipe_kit import Narrated, trace
+from value_motion_solution import X_END, X_PI, X_TOP, slope_at
 
-def sine_axes(scene):
-    """Axes and the curve, sized to the left part of the free area, with room for the tangent."""
-    left, right = scene.area().cols(0.72, 0.28)
-    ax = Axes(x_range=[0, 2 * PI + 0.2, PI / 2], y_range=[-1.3, 1.3, 1],
-              x_length=left.width - 1.6, y_length=left.height - 0.8,
-              axis_config={"color": GRAY_B, "include_tip": False}).move_to(left.center)
-    T = scene.trace()
-    curve = VMobject(color=BLUE, stroke_width=4).set_points_smoothly(
-        [ax.c2p(x, y) for x, y in zip(T["x"], T["y"])])
-    return ax, curve, right
+CURVE_C, SLOPE_C, AREA_C, BELOW_C = BLUE_C, YELLOW, GREEN_C, RED_C
 
 
-class S01_Slope(LessonScene):
-    SECTION = "The slope of sin x"
+def title(tex):
+    return Tex(tex, font_size=44).to_corner(UL, buff=0.45)
+
+
+def sine_axes():
+    """Axes on the left two thirds. Tick labels sit under the plot, clear of the curve's dip."""
+    ax = Axes(x_range=[0, X_END + 0.25, PI / 2], y_range=[-1.4, 1.4, 1], x_length=8.4, y_length=4.6,
+              axis_config={"color": GREY_B, "include_tip": False}).move_to([-2.2, -0.45, 0])
+    ticks = VGroup(*[MathTex(s, font_size=34, color=GREY_A).next_to(ax.c2p(v, -1.4), DOWN, buff=0.1)
+                     for v, s in [(X_TOP, r"\frac{\pi}{2}"), (X_PI, r"\pi"),
+                                  (3 * X_TOP, r"\frac{3\pi}{2}"), (X_END, r"2\pi")]])
+    ys = VGroup(*[MathTex(s, font_size=30, color=GREY_A).next_to(ax.c2p(0, v), LEFT, buff=0.2)
+                  for v, s in [(1, "1"), (-1, "-1")]])
+    curve = ax.plot(np.sin, x_range=[0, X_END], color=CURVE_C, stroke_width=5)
+    return ax, VGroup(ticks, ys), curve
+
+
+def value_row(label, color):
+    """A MathTex label and a DecimalNumber beside it. The number's left edge stays put as it changes."""
+    row = MathTex(label, r"\,0.00", font_size=40, color=color)   # "0.00" only fixes the baseline
+    num = DecimalNumber(0, num_decimal_places=2, font_size=40, color=color)
+    num.move_to(row[1], aligned_edge=LEFT)
+    return VGroup(row[0], num)
+
+
+def clean(v):
+    """Round for display and turn -0.0 into 0.0, so a stop at a zero reads 0.00, not -0.00."""
+    return round(float(v), 2) + 0.0
+
+
+class S01_Slope(Narrated, Scene):
+    CHAPTER = "The slope of sin x"
 
     def construct(self):
-        T = self.trace()
-        ax, curve, right = sine_axes(self)
-        name = MathTex(r"y = \sin x", font_size=40, color=GIVEN)
-        name.move_to([right.center[0], right.top - 0.5, 0])
+        ax, labels, curve = sine_axes()
+        head = title(r"The slope of $y = \sin x$")
+        rule = MathTex(r"\frac{d}{dx}\sin x = \cos x", font_size=40).move_to([4.6, 1.9, 0])
 
-        k = ValueTracker(0)                              # the one number everything follows
+        x = ValueTracker(0.0)                                  # rule 1: the tracker IS x
 
-        def i():
-            return int(round(k.get_value()))
+        def point():
+            return ax.c2p(x.get_value(), np.sin(x.get_value()))  # rule 2: closed form
 
-        def at():
-            return ax.c2p(T["x"][i()], T["y"][i()])
-
-        def tangent():                                   # a fixed-length segment along the slope
-            j = i()
-            x, y, s = T["x"][j], T["y"][j], T["slope"][j]
-            d = ax.c2p(x + 0.5, y + 0.5 * s) - ax.c2p(x - 0.5, y - 0.5 * s)
+        def tangent():
+            xv, s = x.get_value(), slope_at(x.get_value())
+            d = ax.c2p(1, s) - ax.c2p(0, 0)                    # direction (1, slope) on screen
             d = d / np.linalg.norm(d) * 1.1
-            return Line(at() - d, at() + d, color=ASKED, stroke_width=4)
+            return Line(point() - d, point() + d, color=SLOPE_C, stroke_width=4)
 
-        dot = always_redraw(lambda: Dot(at(), radius=0.09, color=WHITE))
+        dot = always_redraw(lambda: Dot(point(), radius=0.09, color=WHITE).set_z_index(2))
         line = always_redraw(tangent)
 
-        # The kit's readout follows the tracker: new value every frame, same place beside its label.
-        value = self.readout(r"\text{slope} =", lambda: T["slope"][i()], font_size=34, color=ASKED)
-        value.move_to(right.center)
+        x_row, s_row = value_row("x =", WHITE), value_row(r"\text{slope} =", SLOPE_C)
+        VGroup(x_row, s_row).arrange(DOWN, aligned_edge=LEFT, buff=0.45).move_to([4.6, -0.2, 0])
+        x_row[1].add_updater(lambda m: m.set_value(clean(x.get_value())))
+        s_row[1].add_updater(lambda m: m.set_value(clean(slope_at(x.get_value()))))
 
-        with self.voice("Here is y equals sine x, from zero to two pi.") as v:
-            self.play(Create(ax), run_time=v.frac(0.4))
-            self.play(Create(curve), Write(name), run_time=v.frac(0.5))
-        with self.voice("A point rides the curve, and its tangent line rides with it.") as v:
-            self.play(FadeIn(dot), Create(line), FadeIn(value), run_time=0.8)
-            self.play(k.animate.set_value(T["i_top"]), run_time=v.remaining * 0.9, rate_func=linear)
-        with self.voice("At the top the tangent lies flat, so the slope reads zero."):
-            self.play(Indicate(value[1]), run_time=1.0)
-        with self.voice("Past the top the slope turns negative, down to minus one at pi.") as v:
-            self.play(k.animate.set_value(T["i_pi"]), run_time=v.duration * 0.9, rate_func=linear)
-        with self.voice("Then it climbs back, and at two pi the slope is one again.") as v:
-            self.play(k.animate.set_value(N_LAST), run_time=v.duration * 0.9, rate_func=smooth)
+        with self.voice("Here is y equals sine x, from zero to two pi. Its slope is cosine x."):
+            self.play(FadeIn(head), Create(ax), FadeIn(labels), run_time=1.2)
+            self.play(Create(curve), Write(rule), run_time=1.6)
+        with self.voice("A point rides the curve, and its tangent rides with it."):
+            self.play(FadeIn(dot), Create(line), FadeIn(x_row), FadeIn(s_row), run_time=0.8)
+            self.play(x.animate.set_value(X_TOP), run_time=2.5, rate_func=smooth)   # rule 3
+        with self.voice("At the top, x is pi over two, the tangent lies flat, and the slope is zero."):
+            self.play(Circumscribe(s_row, color=SLOPE_C), run_time=1.2)
+        with self.voice("Past the top the slope turns negative, down to minus one at pi."):
+            self.play(x.animate.set_value(X_PI), run_time=2.5, rate_func=smooth)
+            self.play(Circumscribe(s_row, color=SLOPE_C), run_time=1.0)
+        with self.voice("Then it climbs back, and at two pi the slope is one again."):
+            self.play(x.animate.set_value(X_END), run_time=3.0, rate_func=smooth)
+            self.wait(0.6)
 
-        # Stop every redraw before fading, or the fade does not take.
-        for m in (dot, line, value):
+        # Stop the redraws before fading out, or the fade does not take.
+        for m in (dot, line, x_row[1], s_row[1]):
             m.clear_updaters()
-        self.clear_screen()
+        self.play(FadeOut(Group(*self.mobjects)), run_time=0.6)
 
 
-class S02_Area(LessonScene):
-    SECTION = "The area under sin x"
+class S02_Area(Narrated, Scene):
+    CHAPTER = "The area under sin x"
 
     def construct(self):
-        T = self.trace()
-        ax, curve, right = sine_axes(self)
-        k = ValueTracker(0)
+        T = trace()                                            # x, y, area samples from the solution
+        ax, labels, curve = sine_axes()
+        head = title(r"The area under $y = \sin x$")
+        rule = MathTex(r"\int_0^x \sin t\,dt = 1 - \cos x", font_size=40).move_to([4.6, 1.9, 0])
 
-        def i():
-            return int(round(k.get_value()))
+        x = ValueTracker(0.0)
+        xs = np.array(T["x"])
 
-        def piece(a, b, color):
-            """The region between the curve and the x-axis from sample a to sample b: a cheap Polygon."""
-            if b <= a:
+        def region(a, b, color):
+            """The region between the curve and the axis from x = a to x = b, ending exactly at b."""
+            if b - a < 1e-6:
                 return VMobject()
-            pts = [ax.c2p(T["x"][a], 0)] + [ax.c2p(T["x"][j], T["y"][j]) for j in range(a, b + 1)]
-            pts.append(ax.c2p(T["x"][b], 0))
-            return Polygon(*pts, color=color, fill_opacity=0.45, stroke_width=0)
+            inner = xs[(xs > a) & (xs < b)]
+            pts = [ax.c2p(a, 0)] + [ax.c2p(v, np.sin(v)) for v in [a, *inner, b]] + [ax.c2p(b, 0)]
+            return Polygon(*pts, fill_color=color, fill_opacity=0.45, stroke_width=0, stroke_opacity=0)
 
-        above = always_redraw(lambda: piece(0, min(i(), T["i_pi"]), GIVEN))
-        below = always_redraw(lambda: piece(T["i_pi"], i(), WARN))
-        edge = always_redraw(lambda: DashedLine(ax.c2p(T["x"][i()], 0), ax.c2p(T["x"][i()], T["y"][i()]),
-                                                color=WHITE, stroke_width=3))
+        above = always_redraw(lambda: region(0, min(x.get_value(), X_PI), AREA_C))
+        below = always_redraw(lambda: region(X_PI, max(x.get_value(), X_PI), BELOW_C))
 
-        value = self.readout(r"\text{area} =", lambda: T["area"][i()], font_size=34, color=ANSWER)
-        value.move_to(right.center)
+        def edge():
+            xv = x.get_value()
+            if abs(np.sin(xv)) < 1e-3:
+                return VMobject()
+            return Line(ax.c2p(xv, 0), ax.c2p(xv, np.sin(xv)), color=WHITE, stroke_width=3)
 
-        with self.voice("Now sweep the area under the curve, from zero up to x.") as v:
-            self.play(FadeIn(ax), Create(curve), run_time=1.0)
-            self.add(above, below, edge)
-            self.play(FadeIn(value), run_time=0.5)
-            self.play(k.animate.set_value(T["i_pi"]), run_time=v.remaining * 0.9, rate_func=linear)
+        bar = always_redraw(edge)
+
+        x_row, a_row = value_row("x =", WHITE), value_row(r"\text{area} =", AREA_C)
+        VGroup(x_row, a_row).arrange(DOWN, aligned_edge=LEFT, buff=0.45).move_to([4.6, -0.2, 0])
+        x_row[1].add_updater(lambda m: m.set_value(clean(x.get_value())))
+        # rule 2, the other way: np.interp over the trace arrays at the tracker's real value.
+        a_row[1].add_updater(lambda m: m.set_value(clean(np.interp(x.get_value(), T["x"], T["area"]))))
+
+        with self.voice("Now sweep the area under the curve, from zero up to x."):
+            self.play(FadeIn(head), Create(ax), FadeIn(labels), Create(curve), run_time=1.2)
+            self.play(Write(rule), FadeIn(x_row), FadeIn(a_row), run_time=1.0)
+        with self.voice("Above the axis, the area grows as x moves right."):
+            self.add(above, below, bar)
+            self.play(x.animate.set_value(X_PI), run_time=3.0, rate_func=smooth)
         with self.voice("At pi the area is exactly two."):
-            self.play(Indicate(value[1]), run_time=1.0)
-        with self.voice("Past pi the curve dips below the axis, and that area counts as negative.") as v:
-            self.play(k.animate.set_value(N_LAST), run_time=v.duration * 0.9, rate_func=linear)
+            self.play(Circumscribe(a_row, color=AREA_C), run_time=1.2)
+        with self.voice("Past pi the curve dips below the axis, and that area counts as negative."):
+            self.play(x.animate.set_value(X_END), run_time=3.0, rate_func=smooth)
         with self.voice("By two pi the two parts cancel, and the area is back to zero."):
-            self.play(Indicate(value[1]), run_time=1.0)
+            self.play(Circumscribe(a_row, color=AREA_C), run_time=1.2)
 
-        for m in (above, below, edge, value):
+        for m in (above, below, bar, x_row[1], a_row[1]):
             m.clear_updaters()
-        self.clear_screen()
+        self.play(FadeOut(Group(*self.mobjects)), run_time=0.6)

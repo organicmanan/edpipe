@@ -1,28 +1,26 @@
 #!/usr/bin/env bash
-# edpipe: build one lesson into one narrated video.
-# Usage: build_video.sh lessons/<lesson>.py [-ql|-qm|-qh|-qk] [--check] [--all]
+# edpipe: build one lesson into one video.
+# Usage: build_video.sh lessons/<lesson>.py [-ql|-qm|-qh|-qk] [--all]
 #   Quality: the option wins, else the brief (lessons/<lesson>_brief.json: "720p" -> -qm,
 #            "1080p" -> -qh at 60 fps, "4K" -> -qk at 60 fps), else 720p. -ql (480p15) is the quick draft.
-#   --check  run every layout gate without drawing a single frame (seconds, not minutes). Do this
-#            first. It also starts the narration's synthesis in the background, so the render finds
-#            it ready.
 #   --all    render every section again. Without it only sections whose code changed are rendered.
-#   Section scenes must be named S01_..., S02_... (viewing order). Only those are rendered and joined.
-#   Output: videos/<lesson>.mp4 with one chapter per section, plus videos/<lesson>.srt when narrated.
+#   Sections: every Scene subclass in the lesson file, in source order (a shared base class that
+#   another class subclasses is not a section). Chapter titles: CHAPTER = "..." or the class name.
+#   Output: videos/<lesson>.mp4 with one chapter per section, plus videos/<lesson>.srt when narrated
+#   (the only captions: nothing is drawn into the picture).
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/_env.sh"
 py="$EDPIPE_PY"
-usage="usage: build_video.sh lessons/<lesson>.py [-ql|-qm|-qh|-qk] [--check] [--all]"
+usage="usage: build_video.sh lessons/<lesson>.py [-ql|-qm|-qh|-qk] [--all]"
 [ $# -ge 1 ] && [ -f "$1" ] || { echo "$usage"; exit 1; }
 [ -x "$py" ] || { echo "edpipe: run $here/setup.sh first (no Python at $py)"; exit 1; }
 f="$1"; shift
-q=""; check=0; all=0
+q=""; all=0
 while [ $# -gt 0 ]; do
   a="$1"; shift
   case "$a" in
     -ql|-qm|-qh|-qk) q="$a";;
-    --check) check=1;;
     --all) all=1;;
     *) echo "bad option $a"; echo "$usage"; exit 1;;
   esac
@@ -38,10 +36,8 @@ case "$q" in -ql) res=480p15;; -qm) res=720p30;; -qh) res=1080p60;; -qk) res=216
 cd "$lesson_dir"
 
 # The sections are read from the file, so a renamed or deleted scene can never leak into the video.
-scenes="$(grep -oE '^class S[0-9]{2}_[A-Za-z0-9_]*' "$name.py" | sed 's/^class //' | sort || true)"
-[ -n "$scenes" ] || { echo "edpipe: no section scenes (class S01_..., S02_...) in $name.py"; exit 1; }
-dup="$(echo "$scenes" | cut -c1-3 | uniq -d | tr '\n' ' ')"
-[ -z "$dup" ] || { echo "edpipe: section numbers used twice: $dup"; exit 1; }
+scenes="$("$py" "$here/section_hashes.py" "$name.py" --sections | tr -d '\r')" || exit 1
+[ -n "$scenes" ] || { echo "edpipe: no Scene classes in $name.py"; exit 1; }
 
 export PYTHONPATH="$here:$lesson_dir${PYTHONPATH:+:$PYTHONPATH}"
 # Compiled bytecode is kept (outside the lesson folder): every section is its own Python process.
@@ -49,8 +45,7 @@ unset PYTHONDONTWRITEBYTECODE
 export EDPIPE_HOME PYTHONPYCACHEPREFIX="${PYTHONPYCACHEPREFIX:-$EDPIPE_HOME/pycache}"
 # A newer edpipe? One "UPDATE:" line (checked at most daily, 2 s timeout, silent if offline).
 "$py" "$here/edpipe_update.py" || true
-log="$(mktemp)"; trap 'rm -f "$log"' EXIT
-gates="${name}_layout.txt"
+log="$(mktemp)"; trap 'rm -f "$log" "$log.out"' EXIT
 
 # The trace is the solution's output: if the solution changed since (or never wrote it), run it first.
 sol="${name}_solution.py"; tr="${name}_trace.json"
@@ -61,46 +56,6 @@ if [ -f "$sol" ] && { [ "$sol" -nt "$tr" ] && [ -f "$tr" ] || { [ ! -f "$tr" ] &
   echo "SOLUTION: ran $sol (trace was stale)"
 fi
 
-report_gates() {
-  if [ -s "${name}_warnings.txt" ]; then
-    echo "WARNINGS (not gates; fix if they show in the video):"; sed 's/^/WARNING: /' "${name}_warnings.txt"
-  fi
-  if [ -s "$gates" ]; then
-    echo "GATES FAILED (each line is a defect; the video is a draft until this list is empty):"
-    cat "$gates"
-    exit 2
-  fi
-  echo "GATES: passed. Nothing cut off or over the section label, no text touching text or crossed by a line,"
-  echo "       no text under size 22, no bubble covering anything, every spoken line fits 2 caption lines."
-}
-
-warm_voice() {
-  # Synthesise the recorded spoken lines in the background (2 threads, detached, one at a time per
-  # machine), so the render finds them cached: Kokoro takes about 0.45 s per second of speech.
-  local vj="$lesson_dir/${name}_voice.json"
-  if [ "${EDPIPE_WARM:-1}" != 0 ] && [ -s "$vj" ] && [ "$vj" -nt "$lesson_dir/$name.py" ]; then
-    ( EDPIPE_VOICE_THREADS=2 "$py" "$here/edpipe_voice.py" --warm "$vj" </dev/null >/dev/null 2>&1 & )
-  fi
-}
-
-if [ "$check" = 1 ]; then
-  # Every section runs with no frames drawn, all at the same time. Bubble placement, the frame
-  # guard and the layout gates all run exactly as in a real render.
-  # shellcheck disable=SC2086
-  if ! "$py" "$here/render_sections.py" check "$name.py" - - - $scenes -- $scenes >"$log" 2>&1; then
-    # Every crashed section, then every gate defect from the sections that ran: one run, the whole list.
-    cat "$log"
-    if [ -s "$gates" ]; then echo "GATES FAILED as well:"; cat "$gates"; fi
-    warm_voice
-    echo "edpipe: check FAILED (fix every item above, then check again)"; exit 1
-  fi
-  grep -a "^check time per section" "$log" || true
-  warm_voice
-  report_gates
-  echo "NEXT:  render with the same command without --check."
-  exit 0
-fi
-
 # Renderer: manim-turbo (parallel, frame-identical, shared caches) when installed, else render_sections.py.
 turbo=0
 if [ "${EDPIPE_TURBO:-1}" != 0 ] && "$py" -c "import manim_turbo" 2>/dev/null; then turbo=1; fi
@@ -108,8 +63,7 @@ tq="${q#-q}"
 # Render from a frozen copy of the lesson and the files it imports, so the lesson can be edited (the
 # next section written, a fix made) while this render runs: section processes start at different
 # times and would otherwise read whatever the file holds then. The render works inside the copy's
-# folder, which keeps its own media/ (clips reused by the next build); the merged voice
-# timings and the gate list are copied back beside the lesson at the end.
+# folder, which keeps its own media/ (clips reused by the next build).
 snap="$lesson_dir/.edpipe_snapshot/$name"
 mkdir -p "$snap"
 # One render of a lesson at a time: a second build would overwrite the copy the first is reading.
@@ -122,7 +76,7 @@ if ! mkdir "$lock" 2>/dev/null; then
   rm -rf "${lock:?}"; mkdir "$lock"          # left behind by a build that was killed
 fi
 echo $$ > "$lock/pid"
-trap 'rm -f "$log"; rm -rf "${lock:?}"' EXIT
+trap 'rm -f "$log" "$log.out"; rm -rf "${lock:?}"' EXIT
 rm -f "$snap"/*.py "$snap"/*_brief.json "$snap"/*_trace.json
 cp "$name.py" "$snap/"
 if [ -f "${name}_brief.json" ]; then cp "${name}_brief.json" "$snap/"; fi
@@ -146,15 +100,15 @@ todo=""
 for s in $scenes; do
   h="$(echo "$new" | awk -v s="$s" '$1==s{print $2}')"
   old="$(awk -v s="$s" '$1==s{print $2}' "$state")"
-  if [ "$all" = 1 ] || [ "$h" != "$old" ] || [ ! -f "$clips/$s.mp4" ] || [ ! -f "media/parts/$name/$s.json" ]; then
+  if [ "$all" = 1 ] || [ "$h" != "$old" ] || [ ! -f "$clips/$s.mp4" ]; then
     todo="$todo $s"
   fi
 done
 if [ -n "$todo" ]; then
   echo "RENDER:$todo"
-  # One process per section, all at once (render_sections.py). A section that succeeds is recorded
-  # at once, so after a failure only the failed sections render again.
   echo "$new" > "$clips/_new_hashes.txt"
+  # A section's spoken lines are written again by its render (a section no longer narrated has none).
+  for s in $todo; do rm -f "media/parts/$name/$s.json"; done
   if [ "$turbo" = 1 ]; then
     # manim-turbo's own speed-ups replace edpipe_fast's (same patches, applied once).
     # shellcheck disable=SC2086
@@ -166,10 +120,9 @@ if [ -n "$todo" ]; then
       awk -v s="$s" '$1!=s' "$state" > "$state.tmp"; mv "$state.tmp" "$state"
       echo "$new" | awk -v s="$s" '$1==s' >> "$state"
     done
-    # Every rendered section wrote its part (gates, real voice timings): merge them.
-    # shellcheck disable=SC2086
-    "$py" "$here/render_sections.py" merge "$src" - - - -- $scenes
   else
+    # One process per section, all at once (render_sections.py). A section that succeeds is recorded
+    # at once, so after a failure only the failed sections render again.
     # shellcheck disable=SC2086
     if ! "$py" "$here/render_sections.py" render "$src" "$q" "$state" "$clips/_new_hashes.txt" $todo -- $scenes >"$log" 2>&1; then
       tail -60 "$log"; echo "edpipe: render FAILED"; exit 1
@@ -177,30 +130,30 @@ if [ -n "$todo" ]; then
   fi
 else
   echo "RENDER: nothing changed, every section reused"
-  # shellcheck disable=SC2086
-  "$py" "$here/render_sections.py" merge "$src" - - - -- $scenes
 fi
 
 # Join the clips into one video. The list sits next to the clips and names them relatively, which
-# every ffmpeg build can read.
+# every ffmpeg build can read. A section with no audio track (a Scene without narration) gets a
+# silent one first when another section is narrated, or the stream copy would fail.
 : > "$clips/_join.txt"
 for s in $scenes; do
   [ -f "$clips/$s.mp4" ] || { echo "edpipe: $s was not rendered"; exit 1; }
   echo "file '$s.mp4'" >> "$clips/_join.txt"
 done
+# shellcheck disable=SC2086
+"$py" "$here/edpipe_post.py" --pad-audio "$clips" $scenes </dev/null
 ffmpeg -nostdin -loglevel error -y -f concat -safe 0 -i "$clips/_join.txt" -c copy "$out/$name.mp4"
 # Chapters (one per section) and, when narrated, the .srt beside the video.
 # shellcheck disable=SC2086
-"$py" "$here/edpipe_post.py" "$name" "$out/$name.mp4" "$clips" $scenes </dev/null
-# The merged results belong beside the lesson (the next --check and the voice warm-up read them there).
-for x in _voice.json _layout.txt _warnings.txt; do
-  if [ -f "$name$x" ]; then cp "$name$x" "$lesson_dir/"; else rm -f "$lesson_dir/$name$x"; fi
-done
-echo "SECTIONS: $(echo $scenes)"
+# With captions it also checks them against the finished audio: exit 3 = SYNC FAILED (printed).
+sync=0
+"$py" "$here/edpipe_post.py" "$name" "$out/$name.mp4" "$clips" $scenes </dev/null || sync=$?
+if [ "$sync" != 0 ] && [ "$sync" != 3 ]; then echo "edpipe: chapters/captions FAILED"; exit 1; fi
+echo "SCENES: $(echo $scenes)"
 echo "CLIPS: $(cd "$clips" && { pwd -W 2>/dev/null || pwd; })   (one <Section>.mp4 per section)"
 # Paths the user can open: Windows-style under Git Bash (cygpath -m), unchanged elsewhere.
 winpath() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else echo "$1"; fi; }
 echo "VIDEO: $(winpath "$out/$name.mp4")"
 if [ -f "$out/$name.srt" ]; then echo "CAPTIONS: $(winpath "$out/$name.srt")"; fi
-report_gates
+if [ "$sync" = 3 ]; then echo "edpipe: narration and captions are out of sync (see SYNC FAILED above)"; exit 3; fi
 echo "DONE."

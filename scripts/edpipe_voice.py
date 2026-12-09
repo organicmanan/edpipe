@@ -8,8 +8,8 @@
             self.say_over("So the answer is three over seven.")    # speak, no animation
 
 Environment:
-    EDPIPE_VOICE        voice name (default af_heart; bf_emma etc. for UK) or "off" = silent mode
-                        (no synthesis, no audio; waits use an estimated reading time)
+    EDPIPE_VOICE        voice name (default af_heart; bf_emma etc. for UK) or "off" = narration off
+                        (edpipe_kit's Narrated.voice() then does nothing: no audio, no wait)
     EDPIPE_VOICE_SPEED  default speaking speed (1.0)
     EDPIPE_VOICE_GAP    silence after each line, seconds (0.25)
     EDPIPE_VOICE_THREADS onnxruntime threads per process (default min(4, cpus))
@@ -25,7 +25,6 @@ import hashlib
 import json
 import os
 import re
-import shutil
 import sys
 import tempfile
 import time
@@ -43,7 +42,7 @@ FILES = {  # name -> sha256
 }
 SAMPLE_RATE = 24000          # Kokoro output; silent pads use the same rate so sections concat with -c copy
 DEFAULT_VOICE = "af_heart"
-CHARS_PER_SEC = 17.0         # measured Kokoro af_heart @1.0 on normalized text (~17.3-17.6 cps)
+CHARS_PER_SEC = 16.0         # measured Kokoro af_heart @1.0 on _as_heard() text (15.95 cps, 12 lines)
 
 
 class UnspeakableError(ValueError):
@@ -289,8 +288,36 @@ class Clip:
     cached: bool = False
 
 
+_ONES = ("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen "
+         "fifteen sixteen seventeen eighteen nineteen").split()
+_TENS = "_ _ twenty thirty forty fifty sixty seventy eighty ninety".split()
+
+
+def _int_words(n: int) -> str:
+    if n < 20:
+        return _ONES[n]
+    if n < 100:
+        return _TENS[n // 10] + ("" if n % 10 == 0 else " " + _ONES[n % 10])
+    if n < 1000:
+        return _ONES[n // 100] + " hundred" + ("" if n % 100 == 0 else " " + _int_words(n % 100))
+    for d, name in ((10**9, "billion"), (10**6, "million"), (1000, "thousand")):
+        if n >= d:
+            return _int_words(n // d) + " " + name + ("" if n % d == 0 else " " + _int_words(n % d))
+    return str(n)
+
+
+def _as_heard(spoken: str) -> str:
+    """What Kokoro actually says: digits become words ("250" -> "two hundred fifty"), and a lone
+    letter ("V G S", "x of n") is read as its name (~3 chars). Used only for estimating."""
+    s = re.sub(r"\d+", lambda m: " ".join(_ONES[int(c)] for c in m.group()) if len(m.group()) > 12
+               else _int_words(int(m.group())), spoken)
+    return re.sub(r"\b([A-Za-z])\b", r"\1xx", s)
+
+
 def estimate_duration(spoken: str, speed: float = 1.0) -> float:
-    return max(0.4, len(spoken) / CHARS_PER_SEC / speed)
+    """Seconds Kokoro takes for already-normalized text at `speed` (within ~10% on plain and
+    number-heavy lines; Kokoro's speed response is roughly, not exactly, 1/speed)."""
+    return max(0.4, len(_as_heard(spoken)) / CHARS_PER_SEC / speed)
 
 
 def _key(voice: str, speed: float, spoken: str) -> str:
@@ -348,7 +375,7 @@ def speak(text: str, voice: str | None = None, speed: float | None = None) -> Cl
 
 def silence(seconds: float) -> str:
     """Path of a cached silent wav (24 kHz mono 16-bit) of the given length."""
-    ms = max(50, int(round(seconds * 1000)))
+    ms = max(50, round(seconds * 1000))
     p = cache_dir() / f"silence_{ms}ms.wav"
     if not p.exists():
         import numpy as np
@@ -474,7 +501,6 @@ class _VoiceCtx:
                  "drift": round(max(0.0, elapsed - line.clip.duration), 3),
                  "waited": round(max(0.0, rest), 3), "silent": line.clip.path is None,
                  "cached": line.clip.cached,
-                 # The exact cache key's inputs, so --warm can synthesise this line ahead of the render.
                  "voice": self.voice or current_voice(),
                  "speed": _default_speed() if self.speed is None else self.speed}
         sc._voice_log.append(entry)
@@ -555,46 +581,8 @@ def _check() -> int:
     return 0 if ok else 1
 
 
-def warm(voice_json: str) -> int:
-    """Synthesise, ahead of the render, every spoken line a --check run recorded in
-    <lesson>_voice.json, into the same cache the render reads. Run detached by build_video.sh; one
-    warm at a time per machine (a second one exits: the next check starts another)."""
-    lock = cache_dir() / ".warm.lock"
-    try:
-        lock.mkdir()
-    except FileExistsError:
-        # (os.kill(pid, 0) would terminate the process on Windows, so a lock is judged by its age:
-        # a running warm touches it after every line.)
-        try:
-            if time.time() - lock.stat().st_mtime < 120:
-                return 0                  # another warm is running
-        except OSError:
-            pass                          # left behind by a killed warm: take it over
-    (lock / "pid").write_text(str(os.getpid()))
-    made = 0
-    try:
-        with open(voice_json, encoding="utf-8") as f:
-            sections = json.load(f)
-        for lines in sections.values():
-            for e in lines:
-                if not e.get("voice"):     # ("spoken" is false in every dry run: not a filter here)
-                    continue
-                try:
-                    c = speak(e["text"], e["voice"], e["speed"])
-                    made += not c.cached
-                except Exception:         # an unspeakable line fails the build itself, not here
-                    continue
-                os.utime(lock)
-    finally:
-        shutil.rmtree(lock, ignore_errors=True)
-    print(f"edpipe_voice: warmed {made} new line(s)")
-    return 0
-
-
 if __name__ == "__main__":
     a = sys.argv[1:]
-    if len(a) == 2 and a[0] == "--warm":
-        sys.exit(warm(a[1]))
     if a == ["--fetch"]:
         print(fetch_model())
     elif a == ["--check"]:

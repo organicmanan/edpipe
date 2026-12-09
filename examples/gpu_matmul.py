@@ -1,10 +1,11 @@
 """Example: how a GPU multiplies two matrices. Raw Manim 0.22.1 (MovingCameraScene).
 
-Render:  cd examples && python -m manim -ql gpu_matmul.py GPUMatMul
+Build:   bash <skill>/scripts/build_video.sh examples/gpu_matmul.py -ql
+By hand: cd examples && PYTHONPATH=../scripts python -m manim -ql gpu_matmul.py GPUMatMul
 Shape:   the real 4x4 product on screen -> one CPU core fills C cell by cell (64 steps) ->
          camera dives GPU -> one SM -> one thread, and back -> 16 threads own the 16 cells and step
          in lockstep (4 steps) -> the memory cost (128 global reads) -> 2x2 tiles in shared memory
-         (64 global reads), with the reuse drawn.
+         (64 global reads), with the reuse shown in colour.
 Every number comes from gpu_matmul_solution.py: the matrices, the product, each thread's running
 sum after every lockstep step, and the read counts (simulated there, not derived by hand).
 
@@ -12,6 +13,7 @@ The matrices stay on screen for the whole video; the camera only leaves them for
 `# SAY:` comments hold the narration for the code below them; this scene is silent.
 """
 from manim import *
+import edpipe_kit  # noqa: F401  (every lesson imports it: the build finds relative-path files through it)
 import numpy as np
 from gpu_matmul_solution import (
     N, TILE, A, B, C, PARTIAL, TERMS_00, CPU_STEPS, GPU_STEPS, CELLS,
@@ -39,6 +41,20 @@ def grid(values, centre, colour, side=CELL, font_size=28):
 def box(cells, idx, colour, width=5):
     """A thick outline around some cells of a grid: the 'look here' marker."""
     return SurroundingRectangle(VGroup(*[cells[i] for i in idx]), color=colour, buff=0, stroke_width=width)
+
+
+def step(scene, moves, *also, run_time):
+    """Move highlight boxes by a quick cross-fade, so an edge never slides across the numbers.
+    moves: [(old box, new box)]; a pair already in place is left alone. Returns the boxes now shown."""
+    out, anims = [], []
+    for old, new in moves:
+        if np.allclose(old.get_center(), new.get_center()) and np.isclose(old.width, new.width):
+            out.append(old)
+        else:
+            anims += [FadeOut(old), FadeIn(new)]
+            out.append(new)
+    scene.play(*anims, *also, run_time=run_time)
+    return out
 
 
 def counter(label, y, colour=WHITE):
@@ -104,11 +120,11 @@ class GPUMatMul(MovingCameraScene):
         # SAY: "A single core does exactly that, sixteen times over, one cell after another.
         #       Sixty-four steps, in a queue."
         # The counter carries the repeated steps, so they run fast.
+        # The boxes step from row to row (a slide would drag their edges across the numbers).
         for n in range(1, CELLS):
             i, j = divmod(n, N)
-            self.play(rbox.animate.move_to(VGroup(*[a_cells[x] for x in row(i)])),
-                      cbox.animate.move_to(VGroup(*[b_cells[x] for x in col(j)])),
-                      FadeIn(c_nums[n], scale=1.6), ChangeDecimalToValue(cpu_n, (n + 1) * N), run_time=0.32)
+            rbox, cbox = step(self, [(rbox, box(a_cells, row(i), C_A)), (cbox, box(b_cells, col(j), C_B))],
+                              FadeIn(c_nums[n], scale=1.6), ChangeDecimalToValue(cpu_n, (n + 1) * N), run_time=0.32)
         assert cpu_n.get_value() == CPU_STEPS
         self.wait(1)
 
@@ -125,7 +141,7 @@ class GPUMatMul(MovingCameraScene):
         # SAY: "Zoom in. The chip is a grid of streaming multiprocessors. Each one runs a crowd of
         #       threads and has a small, fast, shared memory of its own."
         # Camera: block, then SM, then one thread.
-        sm = sms[1]
+        sm = sms[2]                     # away from the 'GPU' label, so the zoom does not cut it
         threads, mem = sm[1], sm[2]
         z1 = 3.0 / frame.width
         cap1 = Text("one SM: threads + shared memory", font_size=28).scale(z1).next_to(sm, UP, buff=0.06)
@@ -154,9 +170,10 @@ class GPUMatMul(MovingCameraScene):
         # The threads fly onto the cells they own.
         self.play(Restore(frame), FadeOut(note), outline.animate.set_stroke(width=3),
                   sms.animate.set_stroke(width=1.2), th.animate.set_fill(C_C, 0.45).set_stroke(width=1.2), run_time=2)
-        owners = VGroup(*[threads[n].copy() for n in range(CELLS)])
-        self.play(LaggedStart(*[owners[n].animate.replace(c_cells[n]).set_fill(C_C, 0.18).set_stroke(C_C, 2)
-                                for n in range(CELLS)], lag_ratio=0.06), run_time=2)
+        # Each thread lights up, then its cell of C lights up (no flight across the worked line).
+        owners = VGroup(*[c_cells[n].copy().set_fill(C_C, 0.18).set_stroke(C_C, 2) for n in range(CELLS)])
+        self.play(LaggedStart(*[AnimationGroup(threads[n].animate(rate_func=there_and_back).set_fill(C_C, 1.0),
+                                               FadeIn(owners[n])) for n in range(CELLS)], lag_ratio=0.06), run_time=2)
 
         # ---- 4: lockstep ---------------------------------------------------------------------
         # SAY: "The threads run as a warp: all sixteen execute the same instruction at the same
@@ -171,8 +188,8 @@ class GPUMatMul(MovingCameraScene):
             under = Underline(VGroup(work[2 + 4 * k], work[3 + 4 * k], work[4 + 4 * k]), color=C_C, buff=0.08)
             new = [Integer(int(PARTIAL[k][n // N][n % N]), font_size=28, color=C_C).move_to(c_cells[n]) for n in range(CELLS)]
             step_time = 1.4 if k == 0 else 0.8          # the first step is the idea; the rest are repeats
-            self.play(k_a.animate.move_to(VGroup(*[a_cells[x] for x in col(k)])),
-                      k_b.animate.move_to(VGroup(*[b_cells[x] for x in row(k)])), Create(under), run_time=step_time * 0.6)
+            k_a, k_b = step(self, [(k_a, box(a_cells, col(k), C_A)), (k_b, box(b_cells, row(k), C_B))],
+                            Create(under), run_time=step_time * 0.6)
             self.play(*[Transform(acc[n], new[n]) for n in range(CELLS)],
                       threads.animate(rate_func=there_and_back).set_fill(C_C, 1.0),
                       owners.animate(rate_func=there_and_back).set_fill(C_C, 0.7),
@@ -224,19 +241,25 @@ class GPUMatMul(MovingCameraScene):
         self.play(FadeIn(tile_line), FadeIn(s_title), FadeIn(sa_cells, sb_cells, blk_cells, blk_tag),
                   Create(t_c), others.animate.set_opacity(0.3))
         self.play(Create(t_a), Create(t_b))
-        held = VGroup(*[a_nums[x].copy() for x in a_idx], *[b_nums[x].copy() for x in b_idx])
+        # A copy is one read: the number flashes in A or B and appears in its shared-memory slot.
         slots = [*sa_cells, *sb_cells]
-        self.play(LaggedStart(*[held[n].animate.move_to(slots[n]) for n in range(len(held))], lag_ratio=0.12),
+        sources = [*[a_nums[x] for x in a_idx], *[b_nums[x] for x in b_idx]]
+        held = VGroup(*[m.copy().move_to(slots[n]) for n, m in enumerate(sources)])
+        self.play(LaggedStart(*[AnimationGroup(sources[n].animate(rate_func=there_and_back).set_color(WHITE),
+                                               FadeIn(held[n])) for n in range(len(held))], lag_ratio=0.12),
                   ChangeDecimalToValue(tile_n, READS_PER_PHASE), run_time=2.5)
 
         # SAY: "Now the reuse. This one number of A, read once, feeds two threads: the two in its
         #       row. This one number of B feeds the two in its column. One slow read, two uses."
-        # Arrows show the reuse: one source, two consumers.
-        arrows = VGroup(
-            *[Arrow(sa_cells[0].get_center(), blk_cells[j].get_center(), color=C_A, buff=0.2, stroke_width=4) for j in row(0, TILE)],
-            *[Arrow(sb_cells[0].get_center(), blk_cells[i].get_center(), color=C_B, buff=0.2, stroke_width=4) for i in col(0, TILE)])
+        # Colour shows the reuse: the source slot lights up, and a dot of its colour lands in each
+        # thread that uses it (arrows from the slot would have to cross the other numbers).
+        a_dots = [Dot(blk_cells[j].get_center() + LEFT * 0.12, radius=0.07, color=C_A) for j in row(0, TILE)]
+        b_dots = [Dot(blk_cells[i].get_center() + RIGHT * 0.12, radius=0.07, color=C_B) for i in col(0, TILE)]
+        arrows = VGroup(sa_cells[0].copy().set_stroke(width=0).set_fill(C_A, 0.35).set_z_index(-1),
+                        sb_cells[0].copy().set_stroke(width=0).set_fill(C_B, 0.35).set_z_index(-1), *a_dots, *b_dots)
         reuse = Text(f"1 read, used by {REUSE} threads", font_size=24).move_to([3.3, -3.05, 0])
-        self.play(LaggedStart(*[GrowArrow(a) for a in arrows], lag_ratio=0.25), FadeIn(reuse), run_time=2)
+        self.play(LaggedStart(FadeIn(arrows[0]), *[FadeIn(d, scale=2) for d in a_dots], FadeIn(arrows[1]),
+                              *[FadeIn(d, scale=2) for d in b_dots], lag_ratio=0.3), FadeIn(reuse), run_time=2)
         self.play(blk_cells.animate(rate_func=there_and_back).set_fill(C_C, 0.9), run_time=0.8)
         self.wait(1.5)
 
@@ -245,11 +268,13 @@ class GPUMatMul(MovingCameraScene):
         # One phase at normal speed, then the rest fast.
         def phase(bi, bj, ph, step_time):
             a_idx, b_idx, c_idx = tiles(bi, bj, ph)
-            fresh = VGroup(*[a_nums[x].copy() for x in a_idx], *[b_nums[x].copy() for x in b_idx])
+            nonlocal t_a, t_b, t_c
+            sources = [*[a_nums[x] for x in a_idx], *[b_nums[x] for x in b_idx]]
+            fresh = VGroup(*[m.copy().move_to(slots[n]) for n, m in enumerate(sources)])
             done = (bi * (N // TILE) + bj) * PHASES + ph + 1          # phases finished so far
-            self.play(Transform(t_a, box(a_cells, a_idx, C_A)), Transform(t_b, box(b_cells, b_idx, C_B)),
-                      Transform(t_c, box(c_cells, c_idx, C_C)), run_time=step_time * 0.5)
-            self.play(*[fresh[n].animate.move_to(slots[n]) for n in range(len(fresh))], FadeOut(held),
+            t_a, t_b, t_c = step(self, [(t_a, box(a_cells, a_idx, C_A)), (t_b, box(b_cells, b_idx, C_B)),
+                                        (t_c, box(c_cells, c_idx, C_C))], FadeOut(held), run_time=step_time * 0.5)
+            self.play(*[s.animate(rate_func=there_and_back).set_color(WHITE) for s in sources], FadeIn(fresh),
                       ChangeDecimalToValue(tile_n, done * READS_PER_PHASE),
                       blk_cells.animate(rate_func=there_and_back).set_fill(C_C, 0.9), run_time=step_time)
             return fresh

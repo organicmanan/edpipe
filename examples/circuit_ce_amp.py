@@ -5,7 +5,8 @@ beside the picture, and the same drawing turned into its small-signal model (cap
 VCC -> ground, BJT -> r_pi + g_m*v_pi source) by ReplacementTransform of matching parts, with g_m
 drawn as the slope of the transistor's curve at Q.
 
-Render:  cd examples && python -m manim -ql circuit_ce_amp.py CommonEmitter
+Build:   bash <skill>/scripts/build_video.sh examples/circuit_ce_amp.py -ql
+By hand: cd examples && PYTHONPATH=../scripts python -m manim -ql circuit_ce_amp.py CommonEmitter
 Every number comes from circuit_ce_amp_solution.py. Nothing numeric is typed here.
 `# SAY:` comments hold the narration for the code below them; this scene is silent.
 Colours: IB_C base current / v_pi / r_pi, IC_C collector current, GM_C the slope g_m and
@@ -16,6 +17,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from manim import *
+import edpipe_kit  # noqa: F401  (every lesson imports it: the build finds relative-path files through it)
 
 from circuit_ce_amp_solution import BETA, GM, IB, IC, I_R1, T, VBE, VT
 
@@ -306,7 +308,7 @@ class CommonEmitter(Scene):
         l_rp = tex(r"r_\pi", 26, IB_C).next_to(rp, RIGHT, buff=0.1)
         l_vp = VGroup(tex("+", 24, IB_C), tex(r"v_\pi", 24, IB_C), tex("-", 24, IB_C)).arrange(DOWN, buff=0.08).move_to(P(-4.92, -0.37))
         m2 = tex(rf"r_\pi = \frac{{\beta}}{{g_m}} = \frac{{{T['beta']}}}{{{T['GM']}\,\text{{mS}}}} = {k('RPI')}", 28)
-        m2.move_to(P(5.2, 0.1)).to_edge(RIGHT, buff=0.25); m2[0][0:2].set_color(IB_C)
+        m2.move_to(P(5.2, 0.4)).to_edge(RIGHT, buff=0.25); m2[0][0:2].set_color(IB_C)   # above the "slope g_m" label
         self.play(FadeIn(l_rp), FadeIn(l_vp), FadeIn(m2), run_time=0.8)
         assert abs(float(BETA / GM) - float(T["RPI"]) * 1000) < 5      # the line shown is the solved r_pi
         self.wait(2.5)
