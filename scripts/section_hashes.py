@@ -11,10 +11,12 @@ A section is every Scene subclass defined in the lesson file (a class whose base
 ...Scene, or is such a class from the same file), in source order, except a class that another
 class in the file subclasses (a shared base). Its chapter title is its CHAPTER = "..." or its name.
 
-A section's fingerprint covers: its own source, everything in the file outside the sections
-(imports, helpers, constants, shared base classes), the .py files beside the lesson that it imports
-(the solution script, a shared header), the kit, the solution's trace, the brief's narration switch
-and the quality. Change any of these and the section renders again.
+A section's fingerprint covers: its own code; the helpers, constants and base classes it uses,
+directly or through each other; every import and every top-level statement that binds no name
+(`config.x = ...`, a call); the .py files beside the lesson that it imports (the solution script,
+a shared header); the kit, the solution's trace, the brief's narration switch and the quality.
+Code is compared as parsed Python, so comments, blank lines and formatting never re-render.
+Editing a helper re-renders only the sections that use it.
 """
 import ast
 import hashlib
@@ -75,23 +77,69 @@ def local_deps(path):
     return sorted(seen)
 
 
+def _code(node):
+    """The code of a statement without comments, blank lines or formatting."""
+    return ast.dump(node, include_attributes=False)
+
+
+def _defines(stmt):
+    """Module-level names a statement binds; None for a statement that binds no name (a call, an
+    `if` block, `config.x = ...`), which may act on everything and so belongs to every section."""
+    if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        return {stmt.name}
+    if isinstance(stmt, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
+        targets = stmt.targets if isinstance(stmt, ast.Assign) else [stmt.target]
+        names = {n.id for t in targets for n in ast.walk(t) if isinstance(n, ast.Name)}
+        if all(isinstance(t, (ast.Name, ast.Tuple, ast.List)) for t in targets) and names:
+            return names
+    return None
+
+
+def _used(node):
+    return {n.id for n in ast.walk(node) if isinstance(n, ast.Name)}
+
+
+def _file_code(p):
+    with open(p, "rb") as f:
+        raw = f.read()
+    try:
+        return "\n".join(_code(s) for s in ast.parse(raw).body).encode()
+    except (SyntaxError, ValueError):
+        return raw
+
+
 def hashes(path, quality):
     with open(path, encoding="utf-8") as f:
         source = f.read()
-    lines = source.splitlines()
+    tree = ast.parse(source)
     secs = sections(path, source)
-    inside = set()
-    for s in secs:
-        n = s["node"]
-        first = min([n.lineno] + [d.lineno for d in n.decorator_list])
-        inside.update(range(first - 1, n.end_lineno))
+    names = {s["name"] for s in secs}
+    # Each top-level statement outside the sections: imports and statements that bind no name go
+    # into every section; a helper, constant or base class only into the sections that use it,
+    # directly or through other helpers. Comments and formatting never count.
+    shared, by_name = [], {}
+    for stmt in tree.body:
+        if isinstance(stmt, ast.ClassDef) and stmt.name in names:
+            continue
+        if isinstance(stmt, (ast.Import, ast.ImportFrom)):
+            shared.append(stmt)
+            continue
+        bound = _defines(stmt)
+        if bound is None:
+            shared.append(stmt)
+        else:
+            for name in bound:
+                by_name.setdefault(name, []).append(stmt)
     base = hashlib.sha256(quality.encode())
-    base.update("\n".join(l for i, l in enumerate(lines) if i not in inside).encode())
+    base.update("\n".join(_code(s) for s in shared).encode())
     kit = [os.path.join(here, f) for f in ("edpipe_kit.py", "edpipe_fast.py", "edpipe_voice.py",
                                            "edpipe_brief.py", "edpipe_trace.py", "edpipe_tex.py")]
-    for p in local_deps(path) + [k for k in kit if os.path.exists(k)]:
-        with open(p, "rb") as f:
-            base.update(f.read())
+    for p in local_deps(path):
+        base.update(_file_code(p))
+    for p in kit:
+        if os.path.exists(p):
+            with open(p, "rb") as f:
+                base.update(f.read())
     # The solution's trace (lessons/<id>_trace.json) drives what is drawn: a change re-renders.
     trace = os.path.splitext(os.path.abspath(path))[0] + "_trace.json"
     if os.path.exists(trace):
@@ -106,8 +154,20 @@ def hashes(path, quality):
     for s in secs:
         n = s["node"]
         h = base.copy()
-        first = min([n.lineno] + [d.lineno for d in n.decorator_list])
-        h.update("\n".join(lines[first - 1:n.end_lineno]).encode())
+        h.update(_code(n).encode())
+        # The module-level code it reaches: names it uses, then the names those use, and so on.
+        seen, todo, deps = set(), list(_used(n)), []
+        while todo:
+            name = todo.pop()
+            if name in seen:
+                continue
+            seen.add(name)
+            for stmt in by_name.get(name, []):
+                if stmt not in deps:
+                    deps.append(stmt)
+                    todo.extend(_used(stmt))
+        for stmt in sorted(deps, key=lambda x: x.lineno):
+            h.update(_code(stmt).encode())
         out.append((s["name"], h.hexdigest()[:16]))
     return out
 

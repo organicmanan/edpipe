@@ -3,6 +3,17 @@
 Newest first. Each entry says what changed, whether you need to do anything, and whether lessons
 you already made still build. Written to be read by people and by AI agents relaying an update.
 
+## 3.0.1
+- **Faster rebuilds.** A section re-renders only when code it actually uses changes: its own
+  code, the helpers, constants and base classes it reaches, imports, and top-level statements
+  such as `config.x = ...`. Comments, blank lines and formatting never re-render anything. On a
+  5-section lesson, editing a shared base class used by 3 sections now re-renders those 3
+  (was all 5), and editing a helper used by one section re-renders just that one.
+- Measured: edpipe's own build overhead over calling manim-turbo directly is about 3 s per build
+  (26 s vs 23 s fresh at 720p). The 2x render time in the 3.0.0 benchmark came from full
+  re-renders after shared-code edits, which this fixes.
+- Nothing to change in your lessons. The first build after updating renders every section once.
+
 ## 3.0.0
 - **Why.** A blind benchmark (one RC charging question, narration off, the same builder model,
   a blind judge) scored plain Manim + manim-turbo **79.7** and edpipe 2.0.x **61.0**. A review
